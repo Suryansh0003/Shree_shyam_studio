@@ -11,8 +11,13 @@ import {
   Printer,
   Lock,
   KeyRound,
+  Trash2,
 } from "lucide-react";
-import { fetchStudioOrders, updateOrderStatus } from "../lib/studioCloud";
+import {
+  fetchStudioOrders,
+  updateOrderStatus,
+  deleteOrder,
+} from "../lib/studioCloud";
 
 const STUDIO_PIN = "2003";
 
@@ -26,6 +31,7 @@ export default function StudioOrdersModal({
   const [pinError, setPinError] = useState("");
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
 
   const loadOrders = async () => {
@@ -70,6 +76,24 @@ export default function StudioOrdersModal({
     } catch (err) {
       setError(err?.message || "Status update failed.");
       loadOrders();
+    }
+  };
+
+  const handleDeleteOrder = async (order) => {
+    const confirmed = window.confirm(
+      `Delete order #${order.token_number} (${order.customer_name}) permanently from Studio Desk?`
+    );
+    if (!confirmed) return;
+
+    setDeletingId(order.id);
+    setError("");
+    try {
+      await deleteOrder(order.id);
+      setOrders((prev) => prev.filter((o) => o.id !== order.id));
+    } catch (err) {
+      setError(err?.message || "Could not delete order.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -247,8 +271,8 @@ export default function StudioOrdersModal({
                             )}
                           </div>
 
-                          {/* Status Selector */}
-                          <div className="flex items-center gap-1.5">
+                          {/* Status Selector + Delete Button */}
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {[
                               { id: "pending", label: "Pending", icon: Clock },
                               {
@@ -283,6 +307,21 @@ export default function StudioOrdersModal({
                                 </button>
                               );
                             })}
+
+                            <button
+                              type="button"
+                              disabled={deletingId === order.id}
+                              onClick={() => handleDeleteOrder(order)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border border-red-400/25 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:text-red-200 transition-colors cursor-pointer disabled:opacity-40"
+                              title="Delete order"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>
+                                {deletingId === order.id
+                                  ? "Deleting..."
+                                  : "Delete"}
+                              </span>
+                            </button>
                           </div>
                         </div>
 

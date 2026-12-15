@@ -139,3 +139,16 @@ export async function updateOrderStatus(orderId, status) {
     throw new Error(error.message || "Failed to update order status.");
   }
 }
+export async function deleteOrder(orderId) {
+  if (!supabase) {
+    throw new Error("Supabase is not configured.");
+  }
+
+  const { error } = await supabase.from("orders").delete().eq("id", orderId);
+
+  if (error) {
+    throw new Error(error.message || "Could not delete order from database.");
+  }
+
+  return true;
+}

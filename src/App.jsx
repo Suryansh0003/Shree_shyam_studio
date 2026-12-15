@@ -1,6 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, RotateCcw, CloudCheck, Lock } from "lucide-react";
+import {
+  CheckCircle2,
+  RotateCcw,
+  CloudCheck,
+  Lock,
+  MoreVertical,
+} from "lucide-react";
 import WelcomePage from "./pages/WelcomePage";
 import CategoriesPage from "./pages/CategoriesPage";
 import OrderBuilderPage from "./pages/OrderBuilderPage";
@@ -14,6 +20,8 @@ export default function App() {
   const [submittedOrder, setSubmittedOrder] = useState(null);
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [isDeskUnlocked, setIsDeskUnlocked] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
 
   const currentStep = !customer
     ? "welcome"
@@ -22,6 +30,21 @@ export default function App() {
     : !selectedCategory
     ? "categories"
     : "builder";
+
+  // Close 3-dots menu when clicking outside
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("touchstart", handleOutsideClick);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("touchstart", handleOutsideClick);
+    };
+  }, []);
 
   // Push a browser history entry whenever step changes
   const pushNavState = useCallback((nextState) => {
@@ -135,16 +158,34 @@ export default function App() {
       {/* Minimal Studio Glow ONLY on Homepage */}
       {currentStep === "welcome" && <AmbientBackground />}
 
-      {/* Subtle Studio Desk Trigger at Top-Right */}
-      <button
-        type="button"
-        onClick={() => setOrdersModalOpen(true)}
-        className="fixed top-4 right-4 z-40 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-[10px] uppercase tracking-[0.16em] text-white/40 hover:text-white/80 transition-colors cursor-pointer"
-        title="Studio Staff Orders Desk"
-      >
-        <Lock className="w-2.5 h-2.5 text-[#E5C282]/80" />
-        <span>Desk</span>
-      </button>
+      {/* Subtle 3-Dots Studio Menu at Top-Right */}
+      <div ref={menuRef} className="fixed top-3.5 right-3.5 z-40">
+        <button
+          type="button"
+          onClick={() => setMenuOpen((prev) => !prev)}
+          aria-label="More options"
+          aria-expanded={menuOpen}
+          className="w-8 h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.1] text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer backdrop-blur-md"
+        >
+          <MoreVertical className="w-4 h-4" />
+        </button>
+
+        {menuOpen && (
+          <div className="mt-2 w-44 rounded-2xl bg-[#16161D] border border-white/[0.14] shadow-2xl p-1.5 text-right">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setOrdersModalOpen(true);
+              }}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-white/85 hover:bg-white/[0.08] hover:text-[#E5C282] transition-colors cursor-pointer"
+            >
+              <span>Studio Desk</span>
+              <Lock className="w-3.5 h-3.5 text-[#E5C282]" />
+            </button>
+          </div>
+        )}
+      </div>
 
       <div className="relative z-10">
         <AnimatePresence mode="wait">
@@ -179,7 +220,7 @@ export default function App() {
                 {submittedOrder.savedToCloud && (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 text-[11px] mb-5">
                     <CloudCheck className="w-3.5 h-3.5" />
-                    <span>HD Photos & Order Saved Live</span>
+                    <span>HD Photos &amp; Order Saved Live</span>
                   </div>
                 )}
 
@@ -218,7 +259,7 @@ export default function App() {
                   </div>
                   {submittedOrder.frame && (
                     <div className="flex justify-between">
-                      <span className="text-white/50">Frame & Size</span>
+                      <span className="text-white/50">Frame &amp; Size</span>
                       <span className="font-medium text-white">
                         {submittedOrder.frame.name} · {submittedOrder.size.label}
                       </span>
