@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
@@ -12,12 +12,21 @@ import {
   Lock,
   KeyRound,
   Trash2,
+  Upload,
+  Plus,
+  Loader2,
+  Star,
 } from "lucide-react";
 import {
   fetchStudioOrders,
   updateOrderStatus,
   deleteOrder,
+  fetchStudioDesigns,
+  saveStudioDesign,
+  deleteStudioDesign,
+  uploadPhotoToCloudinary,
 } from "../lib/studioCloud";
+import { CATEGORIES } from "../data/studioData";
 
 const STUDIO_PIN = "2003";
 
@@ -29,13 +38,33 @@ export default function StudioOrdersModal({
 }) {
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
+  const [activeTab, setActiveTab] = useState("orders"); // "orders" | "designs"
+
+  // Orders state
   const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [deletingOrderId, setDeletingOrderId] = useState(null);
+
+  // Designs state
+  const [designs, setDesigns] = useState([]);
+  const [loadingDesigns, setLoadingDesigns] = useState(false);
+  const [deletingDesignId, setDeletingDesignId] = useState(null);
+
+  // New design form state
+  const [designCategory, setDesignCategory] = useState(CATEGORIES[0]?.id || "birthday");
+  const [designTitle, setDesignTitle] = useState("");
+  const [designCode, setDesignCode] = useState("");
+  const [designTag, setDesignTag] = useState("");
+  const [designPopular, setDesignPopular] = useState(true);
+  const [designFile, setDesignFile] = useState(null);
+  const [designPreview, setDesignPreview] = useState("");
+  const [uploadingDesign, setUploadingDesign] = useState(false);
+  const fileInputRef = useRef(null);
+
   const [error, setError] = useState("");
 
   const loadOrders = async () => {
-    setLoading(true);
+    setLoadingOrders(true);
     setError("");
     try {
       const data = await fetchStudioOrders();
@@ -43,13 +72,27 @@ export default function StudioOrdersModal({
     } catch (err) {
       setError(err?.message || "Could not load orders.");
     } finally {
-      setLoading(false);
+      setLoadingOrders(false);
+    }
+  };
+
+  const loadDesigns = async () => {
+    setLoadingDesigns(true);
+    setError("");
+    try {
+      const data = await fetchStudioDesigns();
+      setDesigns(data);
+    } catch (err) {
+      setError(err?.message || "Could not load designs.");
+    } finally {
+      setLoadingDesigns(false);
     }
   };
 
   useEffect(() => {
     if (open && isUnlocked) {
       loadOrders();
+      loadDesigns();
     } else if (open && !isUnlocked) {
       setPinInput("");
       setPinError("");
@@ -81,11 +124,11 @@ export default function StudioOrdersModal({
 
   const handleDeleteOrder = async (order) => {
     const confirmed = window.confirm(
-      `Delete order #${order.token_number} (${order.customer_name}) permanently from Studio Desk?`
+      `Delete order #${order.token_number} (${order.customer_name}) permanently?`
     );
     if (!confirmed) return;
 
-    setDeletingId(order.id);
+    setDeletingOrderId(order.id);
     setError("");
     try {
       await deleteOrder(order.id);
@@ -93,7 +136,86 @@ export default function StudioOrdersModal({
     } catch (err) {
       setError(err?.message || "Could not delete order.");
     } finally {
-      setDeletingId(null);
+      setDeletingOrderId(null);
+    }
+  };
+
+  const handleDesignFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (designPreview) URL.revokeObjectURL(designPreview);
+    setDesignFile(file);
+    setDesignPreview(URL.createObjectURL(file));
+    setError("");
+  };
+
+  const handleUploadDesign = async (e) => {
+    e.preventDefault();
+    if (uploadingDesign) return;
+
+    if (!designTitle.trim()) {
+      setError("Please enter a design name.");
+      return;
+    }
+    if (!designFile) {
+      setError("Please select a design photo to upload.");
+      return;
+    }
+
+    setUploadingDesign(true);
+    setError("");
+
+    try {
+      const prefix = designCategory.slice(0, 2).toUpperCase();
+      const autoCode = `${prefix}-${Math.floor(10 + Math.random() * 90)}`;
+      const finalCode = designCode.trim().toUpperCase() || autoCode;
+
+      const cloudRes = await uploadPhotoToCloudinary(
+        designFile,
+        "studio-designs"
+      );
+
+      const saved = await saveStudioDesign({
+        code: finalCode,
+        title: designTitle.trim(),
+        category_id: designCategory,
+        tag: designTag.trim() || "Studio Design",
+        image_url: cloudRes.url,
+        popular: designPopular,
+      });
+
+      setDesigns((prev) => [saved, ...prev]);
+
+      // Reset form
+      setDesignTitle("");
+      setDesignCode("");
+      setDesignTag("");
+      setDesignFile(null);
+      if (designPreview) URL.revokeObjectURL(designPreview);
+      setDesignPreview("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    } catch (err) {
+      setError(err?.message || "Could not upload design.");
+    } finally {
+      setUploadingDesign(false);
+    }
+  };
+
+  const handleDeleteDesign = async (design) => {
+    const confirmed = window.confirm(
+      `Remove design "${design.title}" (${design.code}) from website?`
+    );
+    if (!confirmed) return;
+
+    setDeletingDesignId(design.id);
+    setError("");
+    try {
+      await deleteStudioDesign(design.id);
+      setDesigns((prev) => prev.filter((d) => d.id !== design.id));
+    } catch (err) {
+      setError(err?.message || "Could not delete design.");
+    } finally {
+      setDeletingDesignId(null);
     }
   };
 
@@ -112,18 +234,16 @@ export default function StudioOrdersModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 14 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl max-h-[86vh] bg-[#121217] border border-white/[0.12] rounded-3xl flex flex-col overflow-hidden shadow-2xl text-white"
+            className="w-full max-w-3xl max-h-[88vh] bg-[#121217] border border-white/[0.12] rounded-3xl flex flex-col overflow-hidden shadow-2xl text-white"
           >
             {/* Header */}
-            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+            <div className="px-5 sm:px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] uppercase tracking-[0.22em] text-[#E5C282] font-medium">
                   Shree Shyam Studio Desk
                 </p>
-                <h3 className="font-serif text-xl text-white">
-                  {isUnlocked
-                    ? `Live Customer Orders (${orders.length})`
-                    : "Studio Access Locked"}
+                <h3 className="font-serif text-lg sm:text-xl text-white">
+                  {isUnlocked ? "Studio Management" : "Studio Access Locked"}
                 </h3>
               </div>
 
@@ -131,12 +251,17 @@ export default function StudioOrdersModal({
                 {isUnlocked && (
                   <button
                     type="button"
-                    onClick={loadOrders}
+                    onClick={() => {
+                      loadOrders();
+                      loadDesigns();
+                    }}
                     className="p-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/75 hover:text-white transition-colors cursor-pointer"
-                    title="Refresh orders"
+                    title="Refresh"
                   >
                     <RefreshCw
-                      className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
+                      className={`w-4 h-4 ${
+                        loadingOrders || loadingDesigns ? "animate-spin" : ""
+                      }`}
                     />
                   </button>
                 )}
@@ -149,6 +274,34 @@ export default function StudioOrdersModal({
                 </button>
               </div>
             </div>
+
+            {/* Tabs when unlocked */}
+            {isUnlocked && (
+              <div className="px-5 sm:px-6 py-2.5 border-b border-white/[0.08] bg-black/20 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("orders")}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                    activeTab === "orders"
+                      ? "bg-[#E5C282] text-[#0A0A0D] font-semibold"
+                      : "bg-white/[0.05] text-white/65 hover:text-white"
+                  }`}
+                >
+                  Live Orders ({orders.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("designs")}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                    activeTab === "designs"
+                      ? "bg-[#E5C282] text-[#0A0A0D] font-semibold"
+                      : "bg-white/[0.05] text-white/65 hover:text-white"
+                  }`}
+                >
+                  Manage Designs ({designs.length})
+                </button>
+              </div>
+            )}
 
             {/* Body */}
             {!isUnlocked ? (
@@ -165,7 +318,7 @@ export default function StudioOrdersModal({
                     Enter Studio PIN
                   </h4>
                   <p className="text-xs text-white/45">
-                    Only studio staff can view customer orders and HD photos.
+                    Only studio staff can view orders and manage designs.
                   </p>
                 </div>
 
@@ -199,7 +352,7 @@ export default function StudioOrdersModal({
                   </button>
                 </div>
               </form>
-            ) : (
+            ) : activeTab === "orders" ? (
               <div className="p-5 sm:p-6 overflow-y-auto space-y-4 flex-1">
                 {error && (
                   <p className="text-xs text-red-300 bg-red-500/10 border border-red-400/25 rounded-2xl px-4 py-3">
@@ -207,7 +360,7 @@ export default function StudioOrdersModal({
                   </p>
                 )}
 
-                {loading && orders.length === 0 ? (
+                {loadingOrders && orders.length === 0 ? (
                   <p className="text-xs text-white/50 text-center py-12">
                     Loading live studio orders...
                   </p>
@@ -271,7 +424,6 @@ export default function StudioOrdersModal({
                             )}
                           </div>
 
-                          {/* Status Selector + Delete Button */}
                           <div className="flex flex-wrap items-center gap-1.5">
                             {[
                               { id: "pending", label: "Pending", icon: Clock },
@@ -310,14 +462,13 @@ export default function StudioOrdersModal({
 
                             <button
                               type="button"
-                              disabled={deletingId === order.id}
+                              disabled={deletingOrderId === order.id}
                               onClick={() => handleDeleteOrder(order)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border border-red-400/25 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:text-red-200 transition-colors cursor-pointer disabled:opacity-40"
-                              title="Delete order"
                             >
                               <Trash2 className="w-3 h-3" />
                               <span>
-                                {deletingId === order.id
+                                {deletingOrderId === order.id
                                   ? "Deleting..."
                                   : "Delete"}
                               </span>
@@ -334,7 +485,6 @@ export default function StudioOrdersModal({
                           </div>
                         )}
 
-                        {/* Customer HD Photos Grid */}
                         <div>
                           <p className="text-[10px] uppercase tracking-[0.18em] text-white/45 mb-2 flex items-center gap-1.5">
                             <ImageIcon className="w-3 h-3 text-[#E5C282]" />
@@ -342,7 +492,6 @@ export default function StudioOrdersModal({
                               Customer HD Photos ({customerPhotos.length})
                             </span>
                           </p>
-
                           <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
                             {customerPhotos.map((p, idx) => (
                               <div
@@ -363,7 +512,6 @@ export default function StudioOrdersModal({
                                     `order-${order.token_number}-photo-${idx + 1}.jpg`
                                   }
                                   className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-[10px] font-medium text-white"
-                                  title="Open / Download Original HD Photo"
                                 >
                                   <Download className="w-4 h-4 text-[#E5C282]" />
                                   <span>HD Photo</span>
@@ -373,7 +521,6 @@ export default function StudioOrdersModal({
                           </div>
                         </div>
 
-                        {/* Selected Frame Design Grid */}
                         {designPhotos.length > 0 && (
                           <div>
                             <p className="text-[10px] uppercase tracking-[0.18em] text-[#E5C282]/85 mb-2 flex items-center gap-1.5">
@@ -382,7 +529,6 @@ export default function StudioOrdersModal({
                                 Selected Frame Design ({designPhotos.length})
                               </span>
                             </p>
-
                             <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
                               {designPhotos.map((d, idx) => (
                                 <div
@@ -391,7 +537,7 @@ export default function StudioOrdersModal({
                                 >
                                   <img
                                     src={d.url}
-                                    alt={d.designTitle || "Selected Frame Design"}
+                                    alt={d.designTitle || "Selected Design"}
                                     className="w-full h-full object-cover"
                                   />
                                   <a
@@ -403,7 +549,6 @@ export default function StudioOrdersModal({
                                       `order-${order.token_number}-design-${idx + 1}.jpg`
                                     }
                                     className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-[10px] font-medium text-white px-1 text-center"
-                                    title="Open / Download Selected Frame Design"
                                   >
                                     <Download className="w-4 h-4 text-[#E5C282]" />
                                     <span>{d.designTitle || "Design"}</span>
@@ -417,6 +562,206 @@ export default function StudioOrdersModal({
                     );
                   })
                 )}
+              </div>
+            ) : (
+              /* MANAGE DESIGNS TAB */
+              <div className="p-5 sm:p-6 overflow-y-auto space-y-6 flex-1">
+                {error && (
+                  <p className="text-xs text-red-300 bg-red-500/10 border border-red-400/25 rounded-2xl px-4 py-3">
+                    {error}
+                  </p>
+                )}
+
+                {/* Upload New Design Form */}
+                <form
+                  onSubmit={handleUploadDesign}
+                  className="rounded-2xl bg-[#18181F] border border-white/[0.1] p-4 sm:p-5 space-y-4"
+                >
+                  <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-[#E5C282] font-medium">
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Upload New Studio Design</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-white/55 mb-1">
+                        Category
+                      </label>
+                      <select
+                        value={designCategory}
+                        onChange={(e) => setDesignCategory(e.target.value)}
+                        className="w-full rounded-xl bg-black/45 border border-white/[0.12] px-3 py-2.5 text-xs text-white outline-none focus:border-[#E5C282]"
+                      >
+                        {CATEGORIES.map((cat) => (
+                          <option
+                            key={cat.id}
+                            value={cat.id}
+                            className="bg-[#121217]"
+                          >
+                            {cat.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-white/55 mb-1">
+                        Design Name *
+                      </label>
+                      <input
+                        type="text"
+                        value={designTitle}
+                        onChange={(e) => setDesignTitle(e.target.value)}
+                        placeholder="e.g. Royal Gold Birthday Frame"
+                        className="w-full rounded-xl bg-black/45 border border-white/[0.12] px-3 py-2.5 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#E5C282]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-white/55 mb-1">
+                        Code (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={designCode}
+                        onChange={(e) => setDesignCode(e.target.value)}
+                        placeholder="Auto (e.g. BD-01)"
+                        className="w-full rounded-xl bg-black/45 border border-white/[0.12] px-3 py-2.5 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#E5C282]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-white/55 mb-1">
+                        Short Tag (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={designTag}
+                        onChange={(e) => setDesignTag(e.target.value)}
+                        placeholder="e.g. Trending / Best Seller"
+                        className="w-full rounded-xl bg-black/45 border border-white/[0.12] px-3 py-2.5 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#E5C282]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex items-center gap-3">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleDesignFileChange}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.12] text-xs text-white cursor-pointer transition-colors"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-[#E5C282]" />
+                        <span>
+                          {designFile ? "Change Photo" : "Choose Design Photo"}
+                        </span>
+                      </button>
+
+                      {designPreview && (
+                        <img
+                          src={designPreview}
+                          alt="Preview"
+                          className="w-10 h-10 rounded-lg object-cover border border-[#E5C282]/40"
+                        />
+                      )}
+                    </div>
+
+                    <label className="inline-flex items-center gap-2 text-xs text-white/75 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={designPopular}
+                        onChange={(e) => setDesignPopular(e.target.checked)}
+                        className="accent-[#E5C282] w-3.5 h-3.5"
+                      />
+                      <span>Show in Popular</span>
+                    </label>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={uploadingDesign}
+                    className="w-full py-2.5 rounded-xl bg-[#E5C282] text-[#0A0A0D] text-xs font-semibold uppercase tracking-[0.16em] hover:brightness-105 transition-all cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+                  >
+                    {uploadingDesign ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Uploading Design...</span>
+                      </>
+                    ) : (
+                      <span>Save &amp; Publish Design</span>
+                    )}
+                  </button>
+                </form>
+
+                {/* Existing Uploaded Designs List */}
+                <div className="space-y-3">
+                  <p className="text-[11px] uppercase tracking-[0.18em] text-white/50 font-medium">
+                    Live Studio Designs ({designs.length})
+                  </p>
+
+                  {loadingDesigns && designs.length === 0 ? (
+                    <p className="text-xs text-white/45 text-center py-6">
+                      Loading designs...
+                    </p>
+                  ) : designs.length === 0 ? (
+                    <p className="text-xs text-white/45 text-center py-6 bg-[#18181F] rounded-2xl border border-white/[0.06]">
+                      No designs uploaded yet. Use the form above to add your
+                      first design.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {designs.map((d) => {
+                        const catObj = CATEGORIES.find(
+                          (c) => c.id === d.category_id
+                        );
+                        return (
+                          <div
+                            key={d.id}
+                            className="flex items-center gap-3 p-3 rounded-2xl bg-[#18181F] border border-white/[0.08]"
+                          >
+                            <img
+                              src={d.image_url}
+                              alt={d.title}
+                              className="w-14 h-14 rounded-xl object-contain bg-black/60 border border-white/10 shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] font-mono text-[#E5C282]">
+                                  {d.code}
+                                </span>
+                                {d.popular && (
+                                  <Star className="w-3 h-3 text-[#E5C282] fill-[#E5C282]" />
+                                )}
+                              </div>
+                              <p className="text-xs font-medium text-white truncate">
+                                {d.title}
+                              </p>
+                              <p className="text-[10px] text-white/45 truncate">
+                                {catObj?.title || d.category_id} · {d.tag}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={deletingDesignId === d.id}
+                              onClick={() => handleDeleteDesign(d)}
+                              className="p-2 rounded-xl bg-red-500/10 text-red-300 hover:bg-red-500/20 border border-red-400/20 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+                              title="Delete design"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </motion.div>

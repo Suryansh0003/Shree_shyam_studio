@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Cake,
@@ -18,6 +18,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { CATEGORIES, STUDIO_DESIGNS } from "../data/studioData";
+import { fetchStudioDesigns } from "../lib/studioCloud";
 
 const CATEGORY_ICONS = {
   birthday: Cake,
@@ -38,14 +39,37 @@ export default function CategoriesPage({
   const [activeCategoryFilter, setActiveCategoryFilter] = useState("all");
   const [zoomedDesign, setZoomedDesign] = useState(null);
 
-  const allDesigns = useMemo(() => {
-    return CATEGORIES.flatMap((cat) =>
-      (STUDIO_DESIGNS[cat.id] || []).map((design) => ({
-        ...design,
-        category: cat,
-      }))
-    );
+const [liveDesigns, setLiveDesigns] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchStudioDesigns()
+      .then((rows) => {
+        if (!active) return;
+        const mapped = rows
+          .map((row) => {
+            const cat = CATEGORIES.find((c) => c.id === row.category_id);
+            if (!cat) return null;
+            return {
+              id: row.code,
+              dbId: row.id,
+              title: row.title,
+              tag: row.tag || "Studio Design",
+              image: row.image_url,
+              popular: Boolean(row.popular),
+              category: cat,
+            };
+          })
+          .filter(Boolean);
+        setLiveDesigns(mapped);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const allDesigns = liveDesigns;
 
   const popularDesigns = useMemo(() => {
     return allDesigns.filter((d) => d.popular);
@@ -627,6 +651,6 @@ function DesignCard({ design, onClick, onZoom }) {
           <span>Use →</span>
         </div>
       </button>
-    </motion.div>
+   </motion.div>
   );
 }

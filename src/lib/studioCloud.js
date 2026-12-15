@@ -152,3 +152,53 @@ export async function deleteOrder(orderId) {
 
   return true;
 }
+
+export async function fetchStudioDesigns() {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("studio_designs")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw new Error(error.message || "Could not load studio designs.");
+  }
+
+  return data || [];
+}
+
+export async function saveStudioDesign(designData) {
+  if (!supabase) {
+    throw new Error("Supabase is not configured.");
+  }
+
+  const { data, error } = await supabase
+    .from("studio_designs")
+    .insert([designData])
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || "Could not save design.");
+  }
+
+  return data;
+}
+
+export async function deleteStudioDesign(designId) {
+  if (!supabase) {
+    throw new Error("Supabase is not configured.");
+  }
+
+  const { error } = await supabase
+    .from("studio_designs")
+    .delete()
+    .eq("id", designId);
+
+  if (error) {
+    throw new Error(error.message || "Could not delete design.");
+  }
+
+  return true;
+}
