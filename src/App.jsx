@@ -30,6 +30,11 @@ export default function App() {
     : !selectedCategory
     ? "categories"
     : "builder";
+    // Always start at the top when switching between pages/steps
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [currentStep, selectedCategory?.id, preselectedDesign?.id]);
 
   // Close 3-dots menu when clicking outside
   useEffect(() => {
