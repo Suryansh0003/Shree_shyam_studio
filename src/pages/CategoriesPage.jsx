@@ -15,6 +15,7 @@ import {
   Compass,
   Check,
   ArrowRight,
+  ZoomIn,
 } from "lucide-react";
 import { CATEGORIES, STUDIO_DESIGNS } from "../data/studioData";
 
@@ -35,6 +36,7 @@ export default function CategoriesPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("popular");
   const [activeCategoryFilter, setActiveCategoryFilter] = useState("all");
+  const [zoomedDesign, setZoomedDesign] = useState(null);
 
   const allDesigns = useMemo(() => {
     return CATEGORIES.flatMap((cat) =>
@@ -53,7 +55,7 @@ export default function CategoriesPage({
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
+    if (!q) return { categories: [], designs: [] };
 
     const matchedCategories = CATEGORIES.filter(
       (c) =>
@@ -92,14 +94,14 @@ export default function CategoriesPage({
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       className="min-h-screen bg-[#0A0A0D] text-white pb-28"
     >
-      {/* Top Header — pr-20 leaves room for fixed top-right DESK button */}
+      {/* Top Header — pr-16 leaves clean room for fixed top-right 3-dots menu */}
       <header className="sticky top-0 z-20 bg-[#0A0A0D]/85 backdrop-blur-xl border-b border-white/[0.08]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-3.5 pr-20 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-3.5 pr-16 flex items-center justify-between gap-3">
           <span className="font-serif text-base sm:text-xl tracking-tight text-white truncate">
             Shree Shyam <span className="italic text-[#E5C282]">Studio</span>
           </span>
 
-          <span className="shrink-0 max-w-[115px] sm:max-w-[180px] truncate inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.1] text-[11px] font-medium text-white/85">
+          <span className="shrink-0 max-w-[120px] sm:max-w-[180px] truncate inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.1] text-[11px] font-medium text-white/85">
             <span className="w-1.5 h-1.5 rounded-full bg-[#E5C282] shrink-0" />
             <span className="truncate">{customer.name}</span>
           </span>
@@ -251,6 +253,7 @@ export default function CategoriesPage({
                       onClick={() =>
                         onSelectDesignDirect(design.category, design)
                       }
+                      onZoom={(d) => setZoomedDesign(d)}
                     />
                   ))}
                 </div>
@@ -293,6 +296,7 @@ export default function CategoriesPage({
                       onClick={() =>
                         onSelectDesignDirect(design.category, design)
                       }
+                      onZoom={(d) => setZoomedDesign(d)}
                     />
                   ))}
                 </div>
@@ -411,6 +415,7 @@ export default function CategoriesPage({
                       onClick={() =>
                         onSelectDesignDirect(design.category, design)
                       }
+                      onZoom={(d) => setZoomedDesign(d)}
                     />
                   ))}
                 </div>
@@ -475,42 +480,140 @@ export default function CategoriesPage({
           </button>
         </div>
       </nav>
+
+      {/* Smooth Zoom Lightbox Modal */}
+      <AnimatePresence>
+        {zoomedDesign && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setZoomedDesign(null)}
+            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 12 }}
+              transition={{ duration: 0.22 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-3xl bg-[#141419] border border-white/[0.14] overflow-hidden shadow-2xl"
+            >
+              {/* Modal Header */}
+              <div className="px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-[#E5C282] font-mono">
+                    {zoomedDesign.id} · {zoomedDesign.category.title}
+                  </p>
+                  <h3 className="font-serif text-base sm:text-lg text-white truncate">
+                    {zoomedDesign.title}
+                  </h3>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setZoomedDesign(null)}
+                  className="p-2 rounded-full bg-white/[0.06] text-white/80 hover:bg-white hover:text-[#0A0A0D] transition-colors cursor-pointer shrink-0"
+                  aria-label="Close preview"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Full Uncropped Image */}
+              <div className="p-4 bg-[#0B0B0F] flex items-center justify-center">
+                <img
+                  src={zoomedDesign.image}
+                  alt={zoomedDesign.title}
+                  className="max-h-[62vh] w-auto max-w-full object-contain rounded-xl"
+                />
+              </div>
+
+              {/* Modal Footer Action */}
+              <div className="px-5 py-3.5 border-t border-white/[0.08] flex items-center justify-between gap-3">
+                <span className="text-xs text-white/55">
+                  {zoomedDesign.tag}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = zoomedDesign;
+                    setZoomedDesign(null);
+                    onSelectDesignDirect(target.category, target);
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E5C282] text-[#0A0A0D] text-xs font-semibold hover:brightness-105 transition-all cursor-pointer"
+                >
+                  <span>Use This Design</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
 
-function DesignCard({ design, onClick }) {
+function DesignCard({ design, onClick, onZoom }) {
+  const [imgError, setImgError] = useState(false);
+
   return (
-    <motion.button
-      type="button"
+    <motion.div
       whileHover={{ y: -3 }}
       whileTap={{ scale: 0.98 }}
-      onClick={onClick}
-      className="group text-left rounded-2xl bg-[#141419] hover:bg-[#191921] border border-white/[0.08] hover:border-[#E5C282]/45 overflow-hidden transition-all cursor-pointer flex flex-col"
+      className="group rounded-2xl bg-[#141419] hover:bg-[#191921] border border-white/[0.08] hover:border-[#E5C282]/45 overflow-hidden transition-all flex flex-col"
     >
-      <div className="relative aspect-[4/3] w-full bg-[#0D0D12] overflow-hidden">
-        {design.image ? (
-          <img
-            src={design.image}
-            alt={design.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#1C1A16] to-[#111116]">
-            <span className="text-[10px] uppercase tracking-[0.2em] text-[#E5C282]/80 mb-1">
-              {design.id}
-            </span>
-            <span className="font-serif text-sm text-white/75">
-              {design.title}
-            </span>
-          </div>
-        )}
-        <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-xs border border-white/10 text-[10px] font-mono text-[#E5C282]">
+      <div className="relative aspect-[4/3] w-full bg-[#0A0A0D] overflow-hidden p-2">
+        <button
+          type="button"
+          onClick={onClick}
+          className="w-full h-full block cursor-pointer rounded-xl overflow-hidden"
+        >
+          {design.image && !imgError ? (
+            <img
+              src={design.image}
+              alt={design.title}
+              onError={() => setImgError(true)}
+              className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-300"
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#1C1A16] to-[#111116] rounded-xl">
+              <span className="text-[10px] uppercase tracking-[0.2em] text-[#E5C282]/80 mb-1">
+                {design.id}
+              </span>
+              <span className="font-serif text-sm text-white/75">
+                {design.title}
+              </span>
+            </div>
+          )}
+        </button>
+
+        <span className="pointer-events-none absolute top-3 left-3 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-xs border border-white/10 text-[10px] font-mono text-[#E5C282]">
           {design.id}
         </span>
+
+        {design.image && !imgError && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onZoom(design);
+            }}
+            aria-label={`Zoom ${design.title}`}
+            title="Zoom photo"
+            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/75 hover:bg-[#E5C282] text-white hover:text-[#0A0A0D] border border-white/15 flex items-center justify-center transition-colors cursor-pointer backdrop-blur-xs"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
-      <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
+      <button
+        type="button"
+        onClick={onClick}
+        className="p-3.5 flex-1 flex flex-col justify-between gap-2 text-left cursor-pointer"
+      >
         <div>
           <p className="text-[10px] uppercase tracking-[0.16em] text-white/40">
             {design.category.title}
@@ -523,7 +626,7 @@ function DesignCard({ design, onClick }) {
           <span>{design.tag}</span>
           <span>Use →</span>
         </div>
-      </div>
-    </motion.button>
+      </button>
+    </motion.div>
   );
 }

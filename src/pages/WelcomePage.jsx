@@ -33,7 +33,7 @@ export default function WelcomePage({ onContinue }) {
         className="flex items-center justify-center"
       >
         <span className="text-[10px] uppercase tracking-[0.32em] text-white/45 font-medium">
-          Shree Shyam · Studio
+          Shree Shyam Photo · Studio
         </span>
       </motion.div>
 
