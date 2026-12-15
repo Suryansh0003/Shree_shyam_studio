@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, RotateCcw, CloudCheck, Lock } from "lucide-react";
 import WelcomePage from "./pages/WelcomePage";
@@ -15,26 +15,125 @@ export default function App() {
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [isDeskUnlocked, setIsDeskUnlocked] = useState(false);
 
+  const currentStep = !customer
+    ? "welcome"
+    : submittedOrder
+    ? "success"
+    : !selectedCategory
+    ? "categories"
+    : "builder";
+
+  // Push a browser history entry whenever step changes
+  const pushNavState = useCallback((nextState) => {
+    if (typeof window === "undefined") return;
+    window.history.pushState(nextState, "", window.location.href);
+  }, []);
+
+  // Ensure initial history state exists
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!window.history.state?.step) {
+      window.history.replaceState(
+        {
+          step: "welcome",
+          customer: null,
+          category: null,
+          design: null,
+          order: null,
+        },
+        "",
+        window.location.href
+      );
+    }
+
+    const handlePopState = (event) => {
+      const state = event.state;
+      if (!state) {
+        setSubmittedOrder(null);
+        setSelectedCategory(null);
+        setPreselectedDesign(null);
+        setCustomer(null);
+        return;
+      }
+
+      setCustomer(state.customer || null);
+      setSelectedCategory(state.category || null);
+      setPreselectedDesign(state.design || null);
+      setSubmittedOrder(state.order || null);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  const handleContinueCustomer = (data) => {
+    setCustomer(data);
+    setSelectedCategory(null);
+    setPreselectedDesign(null);
+    setSubmittedOrder(null);
+    pushNavState({
+      step: "categories",
+      customer: data,
+      category: null,
+      design: null,
+      order: null,
+    });
+  };
+
   const handleSelectCategory = (category) => {
     setSelectedCategory(category);
     setPreselectedDesign(null);
+    setSubmittedOrder(null);
+    pushNavState({
+      step: "builder",
+      customer,
+      category,
+      design: null,
+      order: null,
+    });
   };
 
   const handleSelectDesignDirect = (category, design) => {
     setSelectedCategory(category);
     setPreselectedDesign(design);
+    setSubmittedOrder(null);
+    pushNavState({
+      step: "builder",
+      customer,
+      category,
+      design,
+      order: null,
+    });
+  };
+
+  const handleOrderSubmitted = (orderData) => {
+    setSubmittedOrder(orderData);
+    pushNavState({
+      step: "success",
+      customer,
+      category: selectedCategory,
+      design: preselectedDesign,
+      order: orderData,
+    });
   };
 
   const handleNewOrder = () => {
     setSubmittedOrder(null);
     setSelectedCategory(null);
     setPreselectedDesign(null);
+    pushNavState({
+      step: "categories",
+      customer,
+      category: null,
+      design: null,
+      order: null,
+    });
   };
 
   return (
     <div className="relative min-h-screen bg-[#0A0A0D] text-white">
       {/* Minimal Studio Glow ONLY on Homepage */}
-      {!customer && <AmbientBackground />}
+      {currentStep === "welcome" && <AmbientBackground />}
 
       {/* Subtle Studio Desk Trigger at Top-Right */}
       <button
@@ -49,12 +148,12 @@ export default function App() {
 
       <div className="relative z-10">
         <AnimatePresence mode="wait">
-          {!customer ? (
+          {currentStep === "welcome" ? (
             <WelcomePage
               key="welcome"
-              onContinue={(data) => setCustomer(data)}
+              onContinue={handleContinueCustomer}
             />
-          ) : submittedOrder ? (
+          ) : currentStep === "success" ? (
             <motion.div
               key="order-success"
               initial={{ opacity: 0, scale: 0.96 }}
@@ -158,13 +257,12 @@ export default function App() {
                 </button>
               </div>
             </motion.div>
-          ) : !selectedCategory ? (
+          ) : currentStep === "categories" ? (
             <CategoriesPage
               key="categories"
               customer={customer}
               onSelectCategory={handleSelectCategory}
               onSelectDesignDirect={handleSelectDesignDirect}
-              onBack={() => setCustomer(null)}
             />
           ) : (
             <OrderBuilderPage
@@ -172,11 +270,7 @@ export default function App() {
               customer={customer}
               category={selectedCategory}
               initialDesign={preselectedDesign}
-              onBack={() => {
-                setSelectedCategory(null);
-                setPreselectedDesign(null);
-              }}
-              onSubmitOrder={(orderData) => setSubmittedOrder(orderData)}
+              onSubmitOrder={handleOrderSubmitted}
             />
           )}
         </AnimatePresence>

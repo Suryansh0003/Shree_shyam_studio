@@ -131,7 +131,41 @@ export default function OrderBuilderPage({
               );
             }
           );
-          uploadedPhotos.push(cloudResult);
+          uploadedPhotos.push({
+            ...cloudResult,
+            type: "customer_photo",
+          });
+        }
+
+        // Selected frame design ki photo bhi saath attach karo
+        if (selectedDesign?.image) {
+          try {
+            setUploadStatusText("Attaching selected frame design...");
+            const designRes = await fetch(selectedDesign.image);
+            if (designRes.ok) {
+              const designBlob = await designRes.blob();
+              const ext = (designBlob.type.split("/")[1] || "jpg").split(
+                ";"
+              )[0];
+              const designFile = new File(
+                [designBlob],
+                `design-${selectedDesign.id || "template"}.${ext}`,
+                { type: designBlob.type || "image/jpeg" }
+              );
+              const designCloud = await uploadPhotoToCloudinary(
+                designFile,
+                tokenNumber
+              );
+              uploadedPhotos.push({
+                ...designCloud,
+                type: "selected_design",
+                designId: selectedDesign.id || "",
+                designTitle: selectedDesign.title || "Selected Design",
+              });
+            }
+          } catch {
+            // Agar design image fetch na ho paaye toh bhi order save ho jaye
+          }
         }
 
         setUploadStatusText("Saving order to studio database...");
@@ -208,30 +242,19 @@ export default function OrderBuilderPage({
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       className="min-h-screen bg-[#0A0A0D] text-white pb-20"
     >
-      {/* Top Bar */}
+       {/* Top Bar */}
       <header className="sticky top-0 z-20 bg-[#0A0A0D]/80 backdrop-blur-xl border-b border-white/[0.08]">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 py-4 flex items-center justify-between">
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={onBack}
-            className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-white/60 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back</span>
-          </button>
-
+        <div className="max-w-5xl mx-auto px-5 sm:px-8 py-4 flex items-center justify-between pr-20">
           <span className="font-serif text-sm sm:text-base text-white">
             {category.title}
           </span>
 
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.1] text-[11px] font-medium text-white/85">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.1] text-[11px] font-medium text-white/85">
             <span className="w-1.5 h-1.5 rounded-full bg-[#E5C282]" />
             {customer.name}
           </span>
         </div>
       </header>
-
       <form
         onSubmit={handleSubmit}
         className="max-w-5xl mx-auto px-5 sm:px-8 pt-7 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10"
@@ -641,4 +664,4 @@ export default function OrderBuilderPage({
       </form>
     </motion.div>
   );
-}
+}   

@@ -197,6 +197,12 @@ export default function StudioOrdersModal({
                     const photoList = Array.isArray(order.photo_urls)
                       ? order.photo_urls
                       : [];
+                    const customerPhotos = photoList.filter(
+                      (p) => p.type !== "selected_design"
+                    );
+                    const designPhotos = photoList.filter(
+                      (p) => p.type === "selected_design"
+                    );
 
                     return (
                       <div
@@ -289,22 +295,24 @@ export default function StudioOrdersModal({
                           </div>
                         )}
 
-                        {/* Uploaded HD Photos Grid */}
+                        {/* Customer HD Photos Grid */}
                         <div>
                           <p className="text-[10px] uppercase tracking-[0.18em] text-white/45 mb-2 flex items-center gap-1.5">
                             <ImageIcon className="w-3 h-3 text-[#E5C282]" />
-                            <span>Uploaded HD Photos ({photoList.length})</span>
+                            <span>
+                              Customer HD Photos ({customerPhotos.length})
+                            </span>
                           </p>
 
                           <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
-                            {photoList.map((p, idx) => (
+                            {customerPhotos.map((p, idx) => (
                               <div
                                 key={p.publicId || idx}
                                 className="group relative aspect-square rounded-xl overflow-hidden bg-black/50 border border-white/10"
                               >
                                 <img
                                   src={p.url}
-                                  alt={p.name || `Photo ${idx + 1}`}
+                                  alt={p.name || `Customer Photo ${idx + 1}`}
                                   className="w-full h-full object-cover"
                                 />
                                 <a
@@ -313,18 +321,59 @@ export default function StudioOrdersModal({
                                   rel="noreferrer"
                                   download={
                                     p.name ||
-                                    `order-${order.token_number}-${idx + 1}.jpg`
+                                    `order-${order.token_number}-photo-${idx + 1}.jpg`
                                   }
                                   className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-[10px] font-medium text-white"
                                   title="Open / Download Original HD Photo"
                                 >
                                   <Download className="w-4 h-4 text-[#E5C282]" />
-                                  <span>HD View</span>
+                                  <span>HD Photo</span>
                                 </a>
                               </div>
                             ))}
                           </div>
                         </div>
+
+                        {/* Selected Frame Design Grid */}
+                        {designPhotos.length > 0 && (
+                          <div>
+                            <p className="text-[10px] uppercase tracking-[0.18em] text-[#E5C282]/85 mb-2 flex items-center gap-1.5">
+                              <ImageIcon className="w-3 h-3 text-[#E5C282]" />
+                              <span>
+                                Selected Frame Design ({designPhotos.length})
+                              </span>
+                            </p>
+
+                            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                              {designPhotos.map((d, idx) => (
+                                <div
+                                  key={d.publicId || `design-${idx}`}
+                                  className="group relative aspect-square rounded-xl overflow-hidden bg-black/50 border border-[#E5C282]/30"
+                                >
+                                  <img
+                                    src={d.url}
+                                    alt={d.designTitle || "Selected Frame Design"}
+                                    className="w-full h-full object-cover"
+                                  />
+                                  <a
+                                    href={d.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    download={
+                                      d.name ||
+                                      `order-${order.token_number}-design-${idx + 1}.jpg`
+                                    }
+                                    className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-[10px] font-medium text-white px-1 text-center"
+                                    title="Open / Download Selected Frame Design"
+                                  >
+                                    <Download className="w-4 h-4 text-[#E5C282]" />
+                                    <span>{d.designTitle || "Design"}</span>
+                                  </a>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })
