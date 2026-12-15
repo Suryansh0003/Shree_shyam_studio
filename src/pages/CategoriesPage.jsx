@@ -1,5 +1,6 @@
+import StudioBackground from "../components/StudioBackground";
 import { useState, useMemo, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, LayoutGroup } from "framer-motion";
 import {
   Upload,
   Search,
@@ -11,13 +12,36 @@ import {
 import { CATEGORIES } from "../data/studioData";
 import { fetchStudioDesigns } from "../lib/studioCloud";
 
+const GRID_VARIANTS = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.045,
+    },
+  },
+};
+
+const CARD_VARIANTS = {
+  hidden: { opacity: 0, y: 14, scale: 0.98 },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: {
+      duration: 0.34,
+      ease: [0.22, 1, 0.36, 1],
+    },
+  },
+};
+
 export default function CategoriesPage({
   customer,
   onSelectCategory,
   onSelectDesignDirect,
 }) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState("popular"); // "popular" | "all" | category.id
+  const [activeFilter, setActiveFilter] = useState("popular"); // "popular" | category.id
   const [zoomedDesign, setZoomedDesign] = useState(null);
   const [liveDesigns, setLiveDesigns] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,7 +96,6 @@ export default function CategoriesPage({
     }
 
     if (activeFilter === "popular") return popularDesigns;
-    if (activeFilter === "all") return liveDesigns;
     return liveDesigns.filter((d) => d.category.id === activeFilter);
   }, [searchQuery, activeFilter, liveDesigns, popularDesigns]);
 
@@ -88,13 +111,16 @@ export default function CategoriesPage({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -12 }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className="min-h-screen bg-[#0A0A0D] text-white pb-14"
-    >
+      className="relative min-h-screen bg-[#0A0A0D] text-white pb-14"
+      
+    > 
+    <StudioBackground />
       {/* Clean Sticky Header */}
       <header className="sticky top-0 z-20 bg-[#0A0A0D]/90 backdrop-blur-xl border-b border-white/[0.08]">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 py-3 pr-16 flex items-center justify-between gap-3">
           <span className="font-serif text-base sm:text-xl tracking-tight text-white truncate">
-            Shree Shyam Photo <span className="italic text-[#E5C282]">Studio</span>
+            Shree Shyam{" "}
+            <span className="italic text-[#E5C282]">Photo Studio</span>
           </span>
 
           <span className="shrink-0 max-w-[120px] sm:max-w-[180px] truncate inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.1] text-[11px] font-medium text-white/85">
@@ -104,10 +130,17 @@ export default function CategoriesPage({
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-8 pt-5 sm:pt-7 space-y-5">
-        {/* Compact Minimal Direct Upload Bar */}
-        <div className="rounded-2xl bg-gradient-to-r from-[#1A1712] via-[#141419] to-[#141419] border border-[#E5C282]/25 px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-3">
-          <div className="min-w-0">
+      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 pt-5 sm:pt-7 space-y-5">
+        {/* Compact Minimal Direct Upload Bar with Subtle Shimmer */}
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#1B1711] via-[#141419] to-[#141419] border border-[#E5C282]/25 px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between gap-3"
+        >
+          <div className="pointer-events-none absolute -left-10 -top-10 w-36 h-36 rounded-full bg-[#E5C282]/[0.07] blur-2xl" />
+
+          <div className="min-w-0 relative z-10">
             <h2 className="font-serif text-base sm:text-lg text-white leading-tight truncate">
               Send Photos Directly
             </h2>
@@ -116,15 +149,30 @@ export default function CategoriesPage({
             </p>
           </div>
 
-          <button
+          <motion.button
             type="button"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
             onClick={handleQuickUpload}
-            className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-[#0A0A0D] text-[11px] uppercase tracking-[0.14em] font-semibold hover:bg-[#E5C282] transition-colors cursor-pointer"
+            className="relative overflow-hidden shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-[#0A0A0D] text-[11px] uppercase tracking-[0.14em] font-semibold hover:bg-[#E5C282] transition-colors cursor-pointer shadow-[0_6px_20px_rgba(0,0,0,0.35)]"
           >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Upload</span>
-          </button>
-        </div>
+            {/* Periodic Subtle Gold Light Sheen */}
+            <motion.span
+              aria-hidden="true"
+              initial={{ x: "-140%" }}
+              animate={{ x: "240%" }}
+              transition={{
+                repeat: Infinity,
+                repeatDelay: 3.6,
+                duration: 1.15,
+                ease: "easeInOut",
+              }}
+              className="pointer-events-none absolute inset-y-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-[#E5C282]/55 to-transparent"
+            />
+            <Upload className="w-3.5 h-3.5 relative z-10" />
+            <span className="relative z-10">Upload</span>
+          </motion.button>
+        </motion.div>
 
         {/* Compact Search Bar */}
         <div className="relative">
@@ -148,58 +196,86 @@ export default function CategoriesPage({
           )}
         </div>
 
-        {/* Horizontal Sliding Category Pills — Visible Immediately */}
+        {/* Horizontal Sliding Category Pills with Smooth Gold layoutId */}
         {!searchQuery.trim() && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setActiveFilter("popular")}
-              className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                activeFilter === "popular"
-                  ? "bg-[#E5C282] text-[#0A0A0D] border-[#E5C282] font-semibold"
-                  : "bg-[#141419] text-white/70 border-white/[0.08] hover:text-white"
-              }`}
-            >
-              <Flame className="w-3.5 h-3.5" />
-              <span>Popular</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveFilter("all")}
-              className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                activeFilter === "all"
-                  ? "bg-[#E5C282] text-[#0A0A0D] border-[#E5C282] font-semibold"
-                  : "bg-[#141419] text-white/70 border-white/[0.08] hover:text-white"
-              }`}
-            >
-              All ({liveDesigns.length})
-            </button>
-
-            {CATEGORIES.map((cat) => (
+          <LayoutGroup>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
               <button
-                key={cat.id}
                 type="button"
-                onClick={() => setActiveFilter(cat.id)}
-                className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                  activeFilter === cat.id
-                    ? "bg-[#E5C282] text-[#0A0A0D] border-[#E5C282] font-semibold"
+                onClick={() => setActiveFilter("popular")}
+                className={`relative shrink-0 px-3.5 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                  activeFilter === "popular"
+                    ? "text-[#0A0A0D] border-[#E5C282] font-semibold"
                     : "bg-[#141419] text-white/70 border-white/[0.08] hover:text-white"
                 }`}
               >
-                {cat.title}
+                {activeFilter === "popular" && (
+                  <motion.span
+                    layoutId="activeCategoryPill"
+                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-[#E5C282]"
+                  />
+                )}
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>Popular</span>
+                </span>
               </button>
-            ))}
-          </div>
+
+              {CATEGORIES.map((cat) => {
+                const isActive = activeFilter === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveFilter(cat.id)}
+                    className={`relative shrink-0 px-3.5 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                      isActive
+                        ? "text-[#0A0A0D] border-[#E5C282] font-semibold"
+                        : "bg-[#141419] text-white/70 border-white/[0.08] hover:text-white"
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="activeCategoryPill"
+                        transition={{
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 32,
+                        }}
+                        className="absolute inset-0 rounded-full bg-[#E5C282]"
+                      />
+                    )}
+                    <span className="relative z-10">{cat.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
         )}
 
-        {/* Designs Grid — Large & Prominent Photos */}
+        {/* Designs Grid — Skeleton Loader + Staggered Reveal */}
         {loading ? (
-          <p className="text-xs text-white/45 text-center py-16">
-            Loading studio designs...
-          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl bg-[#141419] border border-white/[0.06] overflow-hidden animate-pulse"
+              >
+                <div className="aspect-[4/5] w-full bg-white/[0.04]" />
+                <div className="p-3 space-y-2">
+                  <div className="h-3.5 w-2/3 rounded bg-white/[0.07]" />
+                  <div className="h-2.5 w-1/2 rounded bg-white/[0.04]" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : displayedDesigns.length === 0 ? (
-          <div className="rounded-2xl bg-[#141419] border border-white/[0.08] p-6 text-center space-y-3">
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="rounded-2xl bg-[#141419] border border-white/[0.08] p-6 text-center space-y-3"
+          >
             <p className="text-xs text-white/55">
               {searchQuery.trim()
                 ? `No designs found for "${searchQuery}".`
@@ -208,14 +284,20 @@ export default function CategoriesPage({
             <button
               type="button"
               onClick={handleQuickUpload}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-[#0A0A0D] text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-[#0A0A0D] text-xs font-semibold hover:bg-[#E5C282] transition-colors cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>Upload Your Photo Directly</span>
             </button>
-          </div>
+          </motion.div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+          <motion.div
+            key={`${activeFilter}-${searchQuery.trim()}`}
+            variants={GRID_VARIANTS}
+            initial="hidden"
+            animate="show"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5"
+          >
             {displayedDesigns.map((design) => (
               <DesignCard
                 key={`${design.category.id}-${design.dbId || design.id}`}
@@ -224,7 +306,7 @@ export default function CategoriesPage({
                 onZoom={(d) => setZoomedDesign(d)}
               />
             ))}
-          </div>
+          </motion.div>
         )}
       </main>
 
@@ -304,10 +386,14 @@ function DesignCard({ design, onClick, onZoom }) {
 
   return (
     <motion.div
-      whileHover={{ y: -3 }}
+      variants={CARD_VARIANTS}
+      whileHover={{ y: -4 }}
       whileTap={{ scale: 0.98 }}
-      className="group rounded-2xl bg-[#141419] hover:bg-[#191921] border border-white/[0.08] hover:border-[#E5C282]/45 overflow-hidden transition-all flex flex-col"
+      className="group relative rounded-2xl bg-[#141419] hover:bg-[#191922] border border-white/[0.08] hover:border-[#E5C282]/50 hover:shadow-[0_14px_34px_-10px_rgba(229,194,130,0.2)] overflow-hidden transition-all duration-300 flex flex-col"
     >
+      {/* Subtle Bottom Warm Gold Glow on Hover */}
+      <div className="pointer-events-none absolute inset-x-4 bottom-0 h-16 bg-gradient-to-t from-[#E5C282]/[0.12] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+
       {/* Taller, Bigger Photo Area */}
       <div className="relative aspect-[4/5] w-full bg-[#0A0A0D] overflow-hidden p-1.5">
         <button
@@ -320,7 +406,7 @@ function DesignCard({ design, onClick, onZoom }) {
               src={design.image}
               alt={design.title}
               onError={() => setImgError(true)}
-              className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-300"
+              className="w-full h-full object-contain group-hover:scale-[1.035] transition-transform duration-500 ease-out"
             />
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#1C1A16] to-[#111116] rounded-xl">
@@ -357,7 +443,7 @@ function DesignCard({ design, onClick, onZoom }) {
       <button
         type="button"
         onClick={onClick}
-        className="px-3 py-2.5 flex-1 flex flex-col justify-between gap-1 text-left cursor-pointer"
+        className="relative z-10 px-3 py-2.5 flex-1 flex flex-col justify-between gap-1 text-left cursor-pointer"
       >
         <h3 className="font-serif text-sm text-white group-hover:text-[#E5C282] transition-colors line-clamp-1">
           {design.title}
@@ -366,7 +452,9 @@ function DesignCard({ design, onClick, onZoom }) {
           <span className="text-white/45 truncate pr-2">
             {design.category.title}
           </span>
-          <span className="shrink-0">Use →</span>
+          <span className="shrink-0 group-hover:translate-x-0.5 transition-transform">
+            Use →
+          </span>
         </div>
       </button>
     </motion.div>
