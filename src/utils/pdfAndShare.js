@@ -85,7 +85,8 @@ export function downloadBlob(blob, filename) {
 }
 
 export function buildWhatsAppUrl(phoneDigits, message) {
-  const digits = String(phoneDigits || "").replace(/\D/g, "");
+  let digits = String(phoneDigits || "").replace(/\D/g, "");
+  if (digits.length === 10) digits = `91${digits}`;
   const encoded = encodeURIComponent(message || "");
   if (digits) return `https://wa.me/${digits}?text=${encoded}`;
   return `https://wa.me/?text=${encoded}`;
@@ -98,6 +99,8 @@ export async function shareOrOpenWhatsApp({
   message,
 }) {
   const url = buildWhatsAppUrl(phoneDigits, message);
+
+  // 1. Mobile native share (direct photo/PDF attach)
   if (
     blob &&
     filename &&
@@ -120,6 +123,11 @@ export async function shareOrOpenWhatsApp({
     } catch (err) {
       if (err?.name === "AbortError") return { method: "cancelled" };
     }
+  }
+
+  // 2. Desktop / Fallback: auto-download file first, then open WhatsApp
+  if (blob && filename) {
+    downloadBlob(blob, filename);
   }
 
   if (typeof window !== "undefined") {

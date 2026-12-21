@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback} from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -24,7 +24,7 @@ import {
 } from "../../utils/imageTools";
 import { shareOrOpenWhatsApp } from "../../utils/pdfAndShare";
 
-const STUDIO_WHATSAPP = import.meta.env?.VITE_STUDIO_WHATSAPP || "";
+const STUDIO_WHATSAPP = import.meta.env?.VITE_STUDIO_WHATSAPP || "919993160350";
 
 // Strictly PORTRAIT (width < height) at 300 DPI; 4x6 in is default
 const PAPER_SIZES = [
@@ -646,15 +646,28 @@ export default function PassportSheetTool() {
     const blob = await canvasToBlob(sheet, "image/jpeg", 0.97);
     downloadBlob(blob, `${activeType.id}-${paper.id}-portrait-${layout.count}copies.jpg`);
   };
-const handleWhatsApp = async () => {
+
+  const handleWhatsApp = async () => {
+    if (!sourceImg) return;
+    const single = buildSingleCanvas(
+      sourceImg,
+      activeType,
+      zoom,
+      panX,
+      panY,
+      brightness,
+      borderStyle,
+      stampLines
+    );
+    const sheet = buildSheetCanvas(single, activeType, paper, layout, borderStyle, alignMode);
+    const blob = await canvasToBlob(sheet, "image/jpeg", 0.97);
     await shareOrOpenWhatsApp({
-      blob: null,
+      blob,
       filename: `${activeType.id}-${paper.id}-portrait-${layout.count}copies.jpg`,
       phoneDigits: STUDIO_WHATSAPP,
       message: `Hi Shree Shyam Photo Studio, I made a ${paper.short} (${layout.count} Copies) Passport Sheet and want to get it printed.`,
     });
   };
-  const copiesButtonLabel = `${paper.short} (${layout.count} Copies) Download`;
 
   return (
     <div className="space-y-4">
@@ -842,8 +855,6 @@ const handleWhatsApp = async () => {
                     </motion.div>
                   )}
                 </div>
-
-               
               </div>
             </motion.div>
           )}
@@ -1018,7 +1029,7 @@ const handleWhatsApp = async () => {
                     className="text-[10px] text-[#9A9488]"
                   >
                     {hasStamp
-                      ? `Strip added below photo (zero crop change · max 8 copies).`
+                      ? "Strip added below photo (zero crop change · max 8 copies)."
                       : "Leave name blank for plain photos (up to 12 copies)."}
                   </motion.p>
                 )}
@@ -1135,20 +1146,20 @@ const handleWhatsApp = async () => {
                 onClick={handleDownloadSheet}
                 className="col-span-5 py-3 px-3 sm:px-5 rounded-2xl bg-[#14533D] hover:bg-[#0F3F2E] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 shadow-[0_8px_22px_rgba(20,83,61,0.28)] active:scale-[0.98] transition-all cursor-pointer"
               >
-                
                 <Download className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">
                   {paper.short} · {layout.count} Copies Download
                 </span>
               </button>
+
               <button
-  type="button"
-  onClick={handleWhatsApp}
-  className="col-span-3 py-3 px-2.5 rounded-2xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgba(37,211,102,0.3)] cursor-pointer"
->
-  <MessageCircle className="w-4 h-4 shrink-0" />
-  <span className="hidden sm:inline">WhatsApp</span>
-</button>
+                type="button"
+                onClick={handleWhatsApp}
+                className="col-span-3 py-3 px-2.5 rounded-2xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgba(37,211,102,0.3)] cursor-pointer"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">WhatsApp</span>
+              </button>
             </div>
           </div>,
           document.body

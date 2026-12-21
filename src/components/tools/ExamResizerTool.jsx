@@ -31,7 +31,7 @@ import {
 } from "../../utils/imageTools";
 import { shareOrOpenWhatsApp } from "../../utils/pdfAndShare";
 
-const STUDIO_WHATSAPP = import.meta.env?.VITE_STUDIO_WHATSAPP || "";
+const STUDIO_WHATSAPP = import.meta.env?.VITE_STUDIO_WHATSAPP || "919993160350";
 
 const PHOTO_QUALITY_OPTIONS = [
   { id: "original", label: "Original HD", mode: "original", minKB: 0, maxKB: 0 },
@@ -458,26 +458,28 @@ export default function ExamResizerTool() {
     };
   }, []);
 
-  const handleDownload = () => {
-    if (!result?.blob) return;
+  const buildExportFilename = () => {
     const baseName = (sourceFile?.name || section)
       .replace(/\.[^/.]+$/, "")
       .replace(/[^a-zA-Z0-9-_]/g, "_");
-    const mime = result.blob.type || "image/jpeg";
+    const mime = result?.blob?.type || outputFormat || "image/jpeg";
     const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
-    const kbLabel = Math.round(result.size / 1024);
-    downloadBlob(
-      result.blob,
-      `${baseName}-${result.width}x${result.height}-${kbLabel}kb.${ext}`
-    );
+    const kbLabel = result?.size ? Math.round(result.size / 1024) : 0;
+    return `${baseName}-${result?.width || targetPhotoW}x${result?.height || targetPhotoH}-${kbLabel}kb.${ext}`;
   };
+
+  const handleDownload = () => {
+    if (!result?.blob) return;
+    downloadBlob(result.blob, buildExportFilename());
+  };
+
   const handleWhatsApp = async () => {
+    if (!result?.blob) return;
     await shareOrOpenWhatsApp({
-      blob: null,
-      filename: "shree-shyam-photo-sign.jpg",
+      blob: result.blob,
+      filename: buildExportFilename(),
       phoneDigits: STUDIO_WHATSAPP,
-      message:
-        "Hi Shree Shyam Photo Studio, I resized my photo/signature on your tool and need help/print.",
+      message: `Hi Shree Shyam Photo Studio, I resized my ${isPhoto ? "photo" : "signature"} (${result.width}×${result.height} px) and need help/print.`,
     });
   };
 
@@ -1338,15 +1340,15 @@ export default function ExamResizerTool() {
                 </span>
               </div>
 
-             
               <button
-  type="button"
-  onClick={handleWhatsApp}
-  className="px-4 py-3 rounded-2xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgba(37,211,102,0.3)] cursor-pointer shrink-0"
->
-  <MessageCircle className="w-4 h-4 shrink-0" />
-  <span>WhatsApp</span>
-</button>
+                type="button"
+                onClick={handleWhatsApp}
+                disabled={processing}
+                className="flex-1 py-3 px-4 rounded-2xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(37,211,102,0.3)] cursor-pointer disabled:opacity-50"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>Send on WhatsApp</span>
+              </button>
             </div>
           </div>,
           document.body
