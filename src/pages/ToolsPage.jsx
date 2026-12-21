@@ -12,11 +12,12 @@ import {
 import WinterBackdrop from "../components/WinterBackdrop";
 import ExamResizerTool from "../components/tools/ExamResizerTool";
 import PassportSheetTool from "../components/tools/PassportSheetTool";
+import JpgToPdfTool from "../components/tools/JpgToPdfTool";
 
 const TOOL_TABS = [
   { id: "exam", label: "Photo & Sign", icon: Sliders, ready: true },
   { id: "passport", label: "Passport Sheet", icon: Camera, ready: true },
-  { id: "pdf", label: "JPG to PDF", icon: FileText, ready: false },
+  { id: "pdf", label: "JPG to PDF", icon: FileText, ready: true },
   { id: "size", label: "Size Guide", icon: Ruler, ready: false },
   { id: "quotes", label: "Quotes", icon: BookOpen, ready: false },
 ];
@@ -116,6 +117,8 @@ export default function ToolsPage({ onBack, initialTab = "exam" }) {
               <ExamResizerTool />
             ) : activeTab === "passport" ? (
               <PassportSheetTool />
+            ) : activeTab === "pdf" ? (
+              <JpgToPdfTool />
             ) : (
               <div className="bg-white/92 backdrop-blur-sm rounded-3xl border border-[#E5E0D5] p-10 text-center shadow-[0_8px_28px_rgba(25,24,21,0.04)]">
                 <p className="font-serif text-xl text-[#191815] mb-1">

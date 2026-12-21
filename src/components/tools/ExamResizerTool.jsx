@@ -17,6 +17,7 @@ import {
   ZoomIn,
   ChevronDown,
   ChevronUp,
+  MessageCircle,
   X,
   Sun,
   Contrast,
@@ -28,6 +29,9 @@ import {
   resizeAndCompressImage,
   detectFaceFraming,
 } from "../../utils/imageTools";
+import { shareOrOpenWhatsApp } from "../../utils/pdfAndShare";
+
+const STUDIO_WHATSAPP = import.meta.env?.VITE_STUDIO_WHATSAPP || "";
 
 const PHOTO_QUALITY_OPTIONS = [
   { id: "original", label: "Original HD", mode: "original", minKB: 0, maxKB: 0 },
@@ -466,6 +470,15 @@ export default function ExamResizerTool() {
       result.blob,
       `${baseName}-${result.width}x${result.height}-${kbLabel}kb.${ext}`
     );
+  };
+  const handleWhatsApp = async () => {
+    await shareOrOpenWhatsApp({
+      blob: null,
+      filename: "shree-shyam-photo-sign.jpg",
+      phoneDigits: STUDIO_WHATSAPP,
+      message:
+        "Hi Shree Shyam Photo Studio, I resized my photo/signature on your tool and need help/print.",
+    });
   };
 
   const activeMaxKB = isPhoto
@@ -1325,17 +1338,15 @@ export default function ExamResizerTool() {
                 </span>
               </div>
 
+             
               <button
-                type="button"
-                onClick={handleDownload}
-                disabled={processing}
-                className="flex-1 py-3 px-5 rounded-2xl bg-[#14533D] hover:bg-[#0F3F2E] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(20,83,61,0.28)] active:scale-[0.985] transition-all cursor-pointer disabled:opacity-50"
-              >
-                <Download className="w-4 h-4 shrink-0" />
-                <span>
-                  {downloadLabel} ({formatBytes(result.size)})
-                </span>
-              </button>
+  type="button"
+  onClick={handleWhatsApp}
+  className="px-4 py-3 rounded-2xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgba(37,211,102,0.3)] cursor-pointer shrink-0"
+>
+  <MessageCircle className="w-4 h-4 shrink-0" />
+  <span>WhatsApp</span>
+</button>
             </div>
           </div>,
           document.body

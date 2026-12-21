@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback} from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -12,6 +12,7 @@ import {
   Move,
   ChevronDown,
   ChevronUp,
+  MessageCircle,
   X,
   Info,
 } from "lucide-react";
@@ -21,6 +22,9 @@ import {
   downloadBlob,
   detectFaceFraming,
 } from "../../utils/imageTools";
+import { shareOrOpenWhatsApp } from "../../utils/pdfAndShare";
+
+const STUDIO_WHATSAPP = import.meta.env?.VITE_STUDIO_WHATSAPP || "";
 
 // Strictly PORTRAIT (width < height) at 300 DPI; 4x6 in is default
 const PAPER_SIZES = [
@@ -642,7 +646,14 @@ export default function PassportSheetTool() {
     const blob = await canvasToBlob(sheet, "image/jpeg", 0.97);
     downloadBlob(blob, `${activeType.id}-${paper.id}-portrait-${layout.count}copies.jpg`);
   };
-
+const handleWhatsApp = async () => {
+    await shareOrOpenWhatsApp({
+      blob: null,
+      filename: `${activeType.id}-${paper.id}-portrait-${layout.count}copies.jpg`,
+      phoneDigits: STUDIO_WHATSAPP,
+      message: `Hi Shree Shyam Photo Studio, I made a ${paper.short} (${layout.count} Copies) Passport Sheet and want to get it printed.`,
+    });
+  };
   const copiesButtonLabel = `${paper.short} (${layout.count} Copies) Download`;
 
   return (
@@ -832,28 +843,7 @@ export default function PassportSheetTool() {
                   )}
                 </div>
 
-                {/* Highlighted Inline Download Buttons */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.975 }}
-                    onClick={handleDownloadSingle}
-                    className="py-3 px-4 rounded-2xl bg-[#FBF3E2] hover:bg-[#F5E7C8] border-2 border-[#C49245] text-[#5C3B0C] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-[0_4px_14px_rgba(196,146,69,0.16)]"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>Single Download</span>
-                  </motion.button>
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.975 }}
-                    onClick={handleDownloadSheet}
-                    className="py-3 px-4 rounded-2xl bg-[#14533D] hover:bg-[#0F3F2E] text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-[0_10px_24px_rgba(20,83,61,0.28)]"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>{copiesButtonLabel}</span>
-                  </motion.button>
-                </div>
+               
               </div>
             </motion.div>
           )}
@@ -1134,7 +1124,7 @@ export default function PassportSheetTool() {
               <button
                 type="button"
                 onClick={handleDownloadSingle}
-                className="col-span-5 py-3 px-2.5 sm:px-4 rounded-2xl bg-[#FBF3E2] hover:bg-[#F5E7C8] border-2 border-[#C49245] text-[#5C3B0C] text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
+                className="col-span-4 py-3 px-2.5 sm:px-4 rounded-2xl bg-[#FBF3E2] hover:bg-[#F5E7C8] border-2 border-[#C49245] text-[#5C3B0C] text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Single Download</span>
@@ -1143,13 +1133,22 @@ export default function PassportSheetTool() {
               <button
                 type="button"
                 onClick={handleDownloadSheet}
-                className="col-span-7 py-3 px-3 sm:px-5 rounded-2xl bg-[#14533D] hover:bg-[#0F3F2E] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 shadow-[0_8px_22px_rgba(20,83,61,0.28)] active:scale-[0.98] transition-all cursor-pointer"
+                className="col-span-5 py-3 px-3 sm:px-5 rounded-2xl bg-[#14533D] hover:bg-[#0F3F2E] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 shadow-[0_8px_22px_rgba(20,83,61,0.28)] active:scale-[0.98] transition-all cursor-pointer"
               >
+                
                 <Download className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">
                   {paper.short} · {layout.count} Copies Download
                 </span>
               </button>
+              <button
+  type="button"
+  onClick={handleWhatsApp}
+  className="col-span-3 py-3 px-2.5 rounded-2xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 shadow-[0_6px_18px_rgba(37,211,102,0.3)] cursor-pointer"
+>
+  <MessageCircle className="w-4 h-4 shrink-0" />
+  <span className="hidden sm:inline">WhatsApp</span>
+</button>
             </div>
           </div>,
           document.body

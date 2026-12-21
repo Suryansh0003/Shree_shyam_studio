@@ -133,7 +133,7 @@ const TOOL_TILES = [
     shortDesc: "Merge docs",
     desc: "Merge IDs & docs",
     Preview: PdfStackPreview,
-    ready: false,
+    ready: true,
   },
   {
     id: "size",
