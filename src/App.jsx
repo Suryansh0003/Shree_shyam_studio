@@ -6,10 +6,12 @@ import {
   CloudCheck,
   Lock,
   MoreVertical,
+  Sliders,
 } from "lucide-react";
 import WelcomePage from "./pages/WelcomePage";
 import CategoriesPage from "./pages/CategoriesPage";
 import OrderBuilderPage from "./pages/OrderBuilderPage";
+import ToolsPage from "./pages/ToolsPage";
 import AmbientBackground from "./components/AmbientBackground";
 import StudioOrdersModal from "./components/StudioOrdersModal";
 
@@ -18,19 +20,25 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [preselectedDesign, setPreselectedDesign] = useState(null);
   const [submittedOrder, setSubmittedOrder] = useState(null);
+  const [showTools, setShowTools] = useState(
+    () => typeof window !== "undefined" && window.location.hash === "#tools"
+  );
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [isDeskUnlocked, setIsDeskUnlocked] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
-  const currentStep = !customer
+  const currentStep = showTools
+    ? "tools"
+    : !customer
     ? "welcome"
     : submittedOrder
     ? "success"
     : !selectedCategory
     ? "categories"
     : "builder";
-    // Always start at the top when switching between pages/steps
+
+  // Always start at the top when switching between pages/steps
   useEffect(() => {
     if (typeof window === "undefined") return;
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
@@ -60,14 +68,18 @@ export default function App() {
   // Ensure initial history state exists
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const isInitialTools = window.location.hash === "#tools";
+
     if (!window.history.state?.step) {
       window.history.replaceState(
         {
-          step: "welcome",
+          step: isInitialTools ? "tools" : "welcome",
           customer: null,
           category: null,
           design: null,
           order: null,
+          showTools: isInitialTools,
+          openedTools: false,
         },
         "",
         window.location.href
@@ -81,6 +93,7 @@ export default function App() {
         setSelectedCategory(null);
         setPreselectedDesign(null);
         setCustomer(null);
+        setShowTools(false);
         return;
       }
 
@@ -88,6 +101,7 @@ export default function App() {
       setSelectedCategory(state.category || null);
       setPreselectedDesign(state.design || null);
       setSubmittedOrder(state.order || null);
+      setShowTools(Boolean(state.showTools));
     };
 
     window.addEventListener("popstate", handlePopState);
@@ -99,12 +113,15 @@ export default function App() {
     setSelectedCategory(null);
     setPreselectedDesign(null);
     setSubmittedOrder(null);
+    setShowTools(false);
     pushNavState({
       step: "categories",
       customer: data,
       category: null,
       design: null,
       order: null,
+      showTools: false,
+      openedTools: false,
     });
   };
 
@@ -112,12 +129,15 @@ export default function App() {
     setSelectedCategory(category);
     setPreselectedDesign(null);
     setSubmittedOrder(null);
+    setShowTools(false);
     pushNavState({
       step: "builder",
       customer,
       category,
       design: null,
       order: null,
+      showTools: false,
+      openedTools: false,
     });
   };
 
@@ -125,23 +145,29 @@ export default function App() {
     setSelectedCategory(category);
     setPreselectedDesign(design);
     setSubmittedOrder(null);
+    setShowTools(false);
     pushNavState({
       step: "builder",
       customer,
       category,
       design,
       order: null,
+      showTools: false,
+      openedTools: false,
     });
   };
 
   const handleOrderSubmitted = (orderData) => {
     setSubmittedOrder(orderData);
+    setShowTools(false);
     pushNavState({
       step: "success",
       customer,
       category: selectedCategory,
       design: preselectedDesign,
       order: orderData,
+      showTools: false,
+      openedTools: false,
     });
   };
 
@@ -149,13 +175,61 @@ export default function App() {
     setSubmittedOrder(null);
     setSelectedCategory(null);
     setPreselectedDesign(null);
+    setShowTools(false);
     pushNavState({
       step: "categories",
       customer,
       category: null,
       design: null,
       order: null,
+      showTools: false,
+      openedTools: false,
     });
+  };
+
+  const handleOpenTools = () => {
+    if (showTools) return;
+    setShowTools(true);
+    pushNavState({
+      step: "tools",
+      customer,
+      category: selectedCategory,
+      design: preselectedDesign,
+      order: submittedOrder,
+      showTools: true,
+      openedTools: true,
+    });
+  };
+
+  const handleCloseTools = () => {
+    if (typeof window !== "undefined" && window.history.state?.openedTools) {
+      window.history.back();
+      return;
+    }
+
+    setShowTools(false);
+    if (typeof window !== "undefined" && window.location.hash === "#tools") {
+      const fallbackStep = !customer
+        ? "welcome"
+        : submittedOrder
+        ? "success"
+        : !selectedCategory
+        ? "categories"
+        : "builder";
+      window.history.replaceState(
+        {
+          step: fallbackStep,
+          customer,
+          category: selectedCategory,
+          design: preselectedDesign,
+          order: submittedOrder,
+          showTools: false,
+          openedTools: false,
+        },
+        "",
+        window.location.pathname + window.location.search
+      );
+    }
   };
 
   return (
@@ -170,13 +244,35 @@ export default function App() {
           onClick={() => setMenuOpen((prev) => !prev)}
           aria-label="More options"
           aria-expanded={menuOpen}
-          className="w-8 h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.1] text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer backdrop-blur-md"
+         className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer backdrop-blur-md ${
+  currentStep === "tools"
+    ? "bg-white/90 hover:bg-white border-[#E2DDD2] text-[#4C4840] hover:text-[#191815]"
+    : "bg-white/[0.05] hover:bg-white/[0.12] border-white/[0.1] text-white/60 hover:text-white"
+}`}
         >
           <MoreVertical className="w-4 h-4" />
         </button>
 
         {menuOpen && (
-          <div className="mt-2 w-44 rounded-2xl bg-[#16161D] border border-white/[0.14] shadow-2xl p-1.5 text-right">
+          <div className="mt-2 w-48 rounded-2xl bg-[#16161D] border border-white/[0.14] shadow-2xl p-1.5 text-right">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                if (showTools) {
+                  handleCloseTools();
+                } else {
+                  handleOpenTools();
+                }
+              }}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-white/85 hover:bg-white/[0.08] hover:text-[#E5C282] transition-colors cursor-pointer"
+            >
+              <span>{showTools ? "Back to Studio" : "Free Photo Tools"}</span>
+              <Sliders className="w-3.5 h-3.5 text-[#E5C282]" />
+            </button>
+
+            <div className="my-1 border-t border-white/[0.08]" />
+
             <button
               type="button"
               onClick={() => {
@@ -194,10 +290,13 @@ export default function App() {
 
       <div className="relative z-10">
         <AnimatePresence mode="wait">
-          {currentStep === "welcome" ? (
+          {currentStep === "tools" ? (
+            <ToolsPage key="tools" onBack={handleCloseTools} />
+          ) : currentStep === "welcome" ? (
             <WelcomePage
               key="welcome"
               onContinue={handleContinueCustomer}
+              onOpenTools={handleOpenTools}
             />
           ) : currentStep === "success" ? (
             <motion.div
@@ -309,6 +408,7 @@ export default function App() {
               customer={customer}
               onSelectCategory={handleSelectCategory}
               onSelectDesignDirect={handleSelectDesignDirect}
+              onOpenTools={handleOpenTools}
             />
           ) : (
             <OrderBuilderPage

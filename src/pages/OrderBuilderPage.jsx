@@ -1,12 +1,9 @@
 import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowLeft,
   Upload,
   Plus,
   X,
-  Check,
-  Sparkles,
   Image as ImageIcon,
   Send,
   Phone,
@@ -45,7 +42,7 @@ export default function OrderBuilderPage({
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [wallMode, setWallMode] = useState(true);
 
-  const [selectedFrame, setSelectedFrame] = useState(FRAME_STYLES[0]);
+  const [selectedFrame] = useState(FRAME_STYLES[0]);
   const [selectedSize, setSelectedSize] = useState(PRINT_SIZES[3]); // 8x12 default
   const [selectedMug, setSelectedMug] = useState(MUG_OPTIONS[0]);
   const [orientation, setOrientation] = useState(
@@ -137,7 +134,6 @@ export default function OrderBuilderPage({
           });
         }
 
-        // Selected frame design ki photo bhi saath attach karo
         if (selectedDesign?.image) {
           try {
             setUploadStatusText("Attaching selected frame design...");
@@ -236,13 +232,13 @@ export default function OrderBuilderPage({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -18 }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className="min-h-screen bg-[#0A0A0D] text-white pb-20"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.35 }}
+      className="min-h-screen bg-[#0A0A0D] text-white pb-32"
     >
-       {/* Top Bar */}
+      {/* Top Bar */}
       <header className="sticky top-0 z-20 bg-[#0A0A0D]/80 backdrop-blur-xl border-b border-white/[0.08]">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 py-4 flex items-center justify-between pr-20">
           <span className="font-serif text-sm sm:text-base text-white">
@@ -255,12 +251,17 @@ export default function OrderBuilderPage({
           </span>
         </div>
       </header>
-      <form
+
+      <motion.form
+        id="order-builder-form"
         onSubmit={handleSubmit}
+        initial={{ y: 18 }}
+        animate={{ y: 0 }}
+        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         className="max-w-5xl mx-auto px-5 sm:px-8 pt-7 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10"
       >
         {/* LEFT COLUMN: Upload & Realistic Studio Wall Preview */}
-        <div className="lg:col-span-6 space-y-5">
+        <div className="lg:col-span-6 space-y-5 lg:sticky lg:top-24 lg:self-start">
           <div className="bg-[#141419] rounded-3xl border border-white/[0.09] p-5 sm:p-7 flex flex-col items-center justify-center min-h-[390px] relative overflow-hidden">
             <input
               ref={fileInputRef}
@@ -290,14 +291,14 @@ export default function OrderBuilderPage({
                   printing. Select one or multiple photos.
                 </p>
                 <span className="px-6 py-2.5 rounded-full bg-gradient-to-r from-[#F5E6C8] to-[#D4A657] text-[#111111] text-xs font-semibold tracking-wide">
-                  Choose from Gallery
+                  Choose Photos
                 </span>
               </motion.button>
             ) : (
               <div className="w-full flex flex-col items-center">
                 <div className="w-full flex items-center justify-between gap-2 mb-4">
                   <span className="text-[10px] uppercase tracking-[0.2em] text-white/50 font-medium">
-                    {isMug ? selectedMug.label : selectedFrame.name}
+                    {isMug ? selectedMug.label : "Photo Preview"}
                     {!isMug && (
                       <span className="text-[#E5C282]">
                         {" "}
@@ -442,15 +443,9 @@ export default function OrderBuilderPage({
               </div>
             )}
           </div>
-
-          {error && (
-            <p className="text-xs text-red-300 bg-red-500/10 border border-red-400/30 rounded-2xl px-4 py-3">
-              {error}
-            </p>
-          )}
         </div>
 
-        {/* RIGHT COLUMN: Studio Design Picker + Customization + Instructions */}
+        {/* RIGHT COLUMN: Studio Design Picker + Size + Instructions */}
         <div className="lg:col-span-6 space-y-7">
           <DesignGalleryPicker
             designs={categoryDesigns}
@@ -487,86 +482,33 @@ export default function OrderBuilderPage({
               </div>
             </section>
           ) : (
-            <>
-              <section>
-                <label className="block text-[11px] uppercase tracking-[0.2em] text-white/50 font-medium mb-3">
-                  1. Select Frame Style
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {FRAME_STYLES.map((frame) => {
-                    const active = selectedFrame.id === frame.id;
-                    return (
-                      <button
-                        key={frame.id}
-                        type="button"
-                        onClick={() => setSelectedFrame(frame)}
-                        className={`flex items-center gap-2.5 p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                          active
-                            ? "border-[#E5C282] bg-[#E5C282]/[0.14] text-white shadow-[0_0_20px_rgba(229,194,130,0.12)]"
-                            : "border-white/[0.1] bg-[#141419] hover:border-white/25"
-                        }`}
-                      >
-                        <span
-                          className="w-5 h-5 rounded-full shrink-0 border border-white/25 flex items-center justify-center"
-                          style={{
-                            backgroundColor:
-                              frame.swatch === "transparent"
-                                ? "#26262E"
-                                : frame.swatch,
-                          }}
-                        >
-                          {active && (
-                            <Check
-                              className={`w-3 h-3 ${
-                                frame.id === "gallery-white"
-                                  ? "text-[#111111]"
-                                  : "text-white"
-                              }`}
-                            />
-                          )}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-medium truncate">
-                            {frame.name}
-                          </p>
-                          <p className="text-[10px] text-white/45">
-                            {frame.tag}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              <section>
-                <label className="block text-[11px] uppercase tracking-[0.2em] text-white/50 font-medium mb-3">
-                  2. Select Size
-                </label>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {PRINT_SIZES.map((size) => {
-                    const active = selectedSize.id === size.id;
-                    return (
-                      <button
-                        key={size.id}
-                        type="button"
-                        onClick={() => setSelectedSize(size)}
-                        className={`p-3 rounded-2xl border text-center transition-all cursor-pointer ${
-                          active
-                            ? "border-[#E5C282] bg-[#E5C282]/[0.14] text-white shadow-[0_0_20px_rgba(229,194,130,0.12)]"
-                            : "border-white/[0.1] bg-[#141419] hover:border-white/25"
-                        }`}
-                      >
-                        <p className="text-xs font-semibold">{size.label}</p>
-                        <p className="text-[10px] mt-0.5 text-white/45">
-                          {size.desc}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            </>
+            <section>
+              <label className="block text-[11px] uppercase tracking-[0.2em] text-white/50 font-medium mb-3">
+                1. Select Size
+              </label>
+              <div className="grid grid-cols-3 gap-2.5">
+                {PRINT_SIZES.map((size) => {
+                  const active = selectedSize.id === size.id;
+                  return (
+                    <button
+                      key={size.id}
+                      type="button"
+                      onClick={() => setSelectedSize(size)}
+                      className={`p-3 rounded-2xl border text-center transition-all cursor-pointer ${
+                        active
+                          ? "border-[#E5C282] bg-[#E5C282]/[0.14] text-white shadow-[0_0_20px_rgba(229,194,130,0.12)]"
+                          : "border-white/[0.1] bg-[#141419] hover:border-white/25"
+                      }`}
+                    >
+                      <p className="text-xs font-semibold">{size.label}</p>
+                      <p className="text-[10px] mt-0.5 text-white/45">
+                        {size.desc}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           )}
 
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -613,11 +555,8 @@ export default function OrderBuilderPage({
           <section>
             <div className="flex items-center justify-between mb-2">
               <label className="text-[11px] uppercase tracking-[0.2em] text-white/50 font-medium">
-                {isMug ? "2" : "3"}. Design Instructions / Text to Add
+                2. Design Instructions / Text to Add
               </label>
-              <span className="text-[10px] text-[#E5C282] flex items-center gap-1">
-                <Sparkles className="w-3 h-3" /> AI Quotes in Phase 5
-              </span>
             </div>
 
             <textarea
@@ -641,27 +580,72 @@ export default function OrderBuilderPage({
               ))}
             </div>
           </section>
-
-          <motion.button
-            whileHover={isSubmitting ? undefined : { scale: 1.01 }}
-            whileTap={isSubmitting ? undefined : { scale: 0.98 }}
-            disabled={isSubmitting}
-            type="submit"
-            className="w-full flex items-center justify-between px-6 py-4 rounded-2xl bg-gradient-to-r from-[#F5E6C8] via-[#E5C282] to-[#D4A657] text-[#111111] text-sm font-semibold tracking-wide shadow-[0_14px_38px_rgba(229,194,130,0.24)] hover:brightness-105 transition-all cursor-pointer disabled:opacity-75"
-          >
-            <span>
-              {isSubmitting
-                ? uploadStatusText || "Uploading HD Order..."
-                : "Send Order to Studio"}
-            </span>
-            {isSubmitting ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Send className="w-4 h-4" />
-            )}
-          </motion.button>
         </div>
-      </form>
+      </motion.form>
+
+      {/* Fixed Bottom Action Bar — always visible on screen while scrolling */}
+      <div className="fixed bottom-0 inset-x-0 z-40 border-t border-white/[0.1] bg-[#0A0A0D]/90 backdrop-blur-xl px-4 sm:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-5xl mx-auto space-y-2">
+          {error && (
+            <p className="text-xs text-red-300 bg-red-500/10 border border-red-400/30 rounded-xl px-3 py-2 text-center">
+              {error}
+            </p>
+          )}
+
+          <div className="flex items-center gap-3">
+            {photos.length === 0 ? (
+              <button
+                key="pick-photos-btn"
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#F5E6C8] via-[#E5C282] to-[#D4A657] text-[#111111] text-sm font-semibold tracking-wide shadow-[0_10px_28px_rgba(229,194,130,0.2)] flex items-center justify-center gap-2 hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Choose Photos to Start</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  key="add-more-btn"
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="shrink-0 px-4 py-3.5 rounded-2xl bg-white/[0.06] border border-white/[0.14] text-white text-xs sm:text-sm font-medium flex items-center gap-1.5 hover:bg-white/10 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40"
+                >
+                  <Plus className="w-4 h-4 text-[#E5C282]" />
+                  <span>Add ({photos.length})</span>
+                </button>
+
+                <motion.button
+                  key="send-order-btn"
+                  whileTap={isSubmitting ? undefined : { scale: 0.98 }}
+                  disabled={isSubmitting}
+                  type="submit"
+                  form="order-builder-form"
+                  className="flex-1 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-[#F5E6C8] via-[#E5C282] to-[#D4A657] text-[#111111] text-xs sm:text-sm font-semibold tracking-wide shadow-[0_10px_28px_rgba(229,194,130,0.22)] hover:brightness-105 transition-all cursor-pointer disabled:opacity-75"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span className="truncate">
+                        {uploadStatusText || "Uploading HD Order..."}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        Send Order ({photos.length}{" "}
+                        {photos.length === 1 ? "Photo" : "Photos"})
+                      </span>
+                      <Send className="w-4 h-4" />
+                    </>
+                  )}
+                </motion.button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
     </motion.div>
   );
-}   
+}

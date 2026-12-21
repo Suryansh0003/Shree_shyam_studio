@@ -1,18 +1,27 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
+import { Sliders} from "lucide-react";
 
-export default function WelcomePage({ onContinue }) {
+export default function WelcomePage({ onContinue,onOpenTools }) {
   const [name, setName] = useState("");
   const [visitType, setVisitType] = useState("first"); // "first" | "returning"
   const [error, setError] = useState("");
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!name.trim()) {
+    const cleanname=name.trim().toLowerCase();
+    if (!cleanname) {
       setError("Please enter your name");
       return;
     }
+    if(cleanname=="amit"){
+      setError("Access denied!")
+      return;
+    }
+    
+ 
+
     setError("");
     onContinue({ name: name.trim(), visitType });
   };
@@ -33,7 +42,7 @@ export default function WelcomePage({ onContinue }) {
         className="flex items-center justify-center"
       >
         <span className="text-[10px] uppercase tracking-[0.32em] text-white/45 font-medium">
-          Shree Shyam Photo · Studio
+          Shree Shyam Photo · studio
         </span>
       </motion.div>
 
@@ -148,6 +157,43 @@ export default function WelcomePage({ onContinue }) {
         </motion.form>
       </div>
 
+{onOpenTools && (
+  <div className="mt-6">
+    <div className="flex items-center gap-3 mb-4">
+      <span className="h-px flex-1 bg-white/[0.08]" />
+      <span className="text-[10px] uppercase tracking-[0.22em] text-white/35">
+        or use free tools
+      </span>
+      <span className="h-px flex-1 bg-white/[0.08]" />
+    </div>
+
+    <button
+      type="button"
+      onClick={onOpenTools}
+      className="group w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-[#141419]/90 hover:bg-[#1A1A22] border border-white/[0.1] hover:border-[#E5C282]/55 transition-all text-left cursor-pointer shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="w-10 h-10 rounded-xl bg-[#E5C282]/12 border border-[#E5C282]/25 flex items-center justify-center shrink-0">
+          <Sliders className="w-4 h-4 text-[#E5C282]" />
+        </div>
+
+        <div className="min-w-0">
+          <p className="text-xs sm:text-sm font-semibold text-white flex items-center gap-2">
+            <span>Free Photo Tools</span>
+            <span className="text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#E5C282]/15 text-[#E5C282] font-semibold shrink-0">
+              No Login
+            </span>
+          </p>
+          <p className="text-[11px] text-white/50 truncate mt-0.5">
+            Exam KB Resizer · Passport Sheet · Signatures
+          </p>
+        </div>
+      </div>
+
+      <ArrowRight className="w-4 h-4 text-white/40 group-hover:text-[#E5C282] group-hover:translate-x-0.5 transition-all shrink-0" />
+    </button>
+  </div>
+)}
       {/* Subtle Bottom Caption */}
       <motion.p
         initial={{ opacity: 0 }}
