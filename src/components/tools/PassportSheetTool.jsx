@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Upload,
@@ -23,9 +24,9 @@ import {
 
 // Strictly PORTRAIT (width < height) at 300 DPI; 4x6 in is default
 const PAPER_SIZES = [
-  { id: "4x6", label: "4 × 6 in", w: 1200, h: 1800, marginTop: 30, marginX: 38, defaultAlign: "center" },
-  { id: "8x12", label: "8 × 12 in", w: 2400, h: 3600, marginTop: 95, marginX: 75, defaultAlign: "top" },
-  { id: "a4", label: "A4 Paper", w: 2480, h: 3508, marginTop: 95, marginX: 80, defaultAlign: "top" },
+  { id: "4x6", label: "4 × 6 in", short: "4×6", w: 1200, h: 1800, marginTop: 30, marginX: 38, defaultAlign: "center" },
+  { id: "8x12", label: "8 × 12 in", short: "8×12", w: 2400, h: 3600, marginTop: 95, marginX: 75, defaultAlign: "top" },
+  { id: "a4", label: "A4 Paper", short: "A4", w: 2480, h: 3508, marginTop: 95, marginX: 80, defaultAlign: "top" },
 ];
 
 const PHOTO_TYPES = [
@@ -151,6 +152,9 @@ const PHOTO_TYPES = [
   },
 ];
 
+// Default panY = 70 protects forehead & hair right from upload
+const DEFAULT_PAN_Y = 70;
+
 function getTodayFormatted() {
   const d = new Date();
   const dd = String(d.getDate()).padStart(2, "0");
@@ -159,9 +163,9 @@ function getTodayFormatted() {
   return `${dd}-${mm}-${yyyy}`;
 }
 
-function getStripHeight(tileH, lineCount) {
+function getStripHeight(photoH, lineCount) {
   if (lineCount <= 0) return 0;
-  return Math.max(46, Math.round(tileH * (lineCount === 2 ? 0.17 : 0.115)));
+  return Math.max(46, Math.round(photoH * (lineCount === 2 ? 0.155 : 0.105)));
 }
 
 function fitFontSize(ctx, lines, maxWidth, startSize, minSize = 11) {
@@ -203,29 +207,33 @@ function drawFramedPhoto(ctx, img, targetW, photoAreaH, zoom, panX, panY, bright
   ctx.restore();
 }
 
+// Photo keeps FULL dims.w × dims.h untouched; Name & Date strip APPENDS below so zoom/crop NEVER shifts!
 function buildSingleCanvas(img, dims, zoom, panX, panY, brightness, borderStyle, stampLines) {
+  const stripH = getStripHeight(dims.h, stampLines.length);
+  const totalH = dims.h + stripH;
+
   const canvas = document.createElement("canvas");
   canvas.width = dims.w;
-  canvas.height = dims.h;
+  canvas.height = totalH;
   const ctx = canvas.getContext("2d");
 
-  const stripH = getStripHeight(dims.h, stampLines.length);
-  const photoAreaH = dims.h - stripH;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, dims.w, totalH);
 
-  drawFramedPhoto(ctx, img, dims.w, photoAreaH, zoom, panX, panY, brightness);
+  drawFramedPhoto(ctx, img, dims.w, dims.h, zoom, panX, panY, brightness);
 
   if (stampLines.length > 0 && stripH > 0) {
     ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, photoAreaH, dims.w, stripH);
+    ctx.fillRect(0, dims.h, dims.w, stripH);
 
     ctx.strokeStyle = "#CBD5E1";
     ctx.lineWidth = Math.max(1.5, Math.round(dims.w / 320));
     ctx.beginPath();
-    ctx.moveTo(0, photoAreaH + 0.5);
-    ctx.lineTo(dims.w, photoAreaH + 0.5);
+    ctx.moveTo(0, dims.h + 0.5);
+    ctx.lineTo(dims.w, dims.h + 0.5);
     ctx.stroke();
 
-    const startSize = Math.floor(stripH / (stampLines.length === 2 ? 2.55 : 1.75));
+    const startSize = Math.floor(stripH / (stampLines.length === 2 ? 2.45 : 1.7));
     const fontSize = fitFontSize(ctx, stampLines, dims.w * 0.9, Math.max(12, startSize), 10);
 
     ctx.font = `700 ${fontSize}px Arial, Helvetica, sans-serif`;
@@ -234,10 +242,10 @@ function buildSingleCanvas(img, dims, zoom, panX, panY, brightness, borderStyle,
     ctx.textBaseline = "middle";
 
     if (stampLines.length === 1) {
-      ctx.fillText(stampLines[0], dims.w / 2, photoAreaH + stripH / 2);
+      ctx.fillText(stampLines[0], dims.w / 2, dims.h + stripH / 2);
     } else {
-      ctx.fillText(stampLines[0], dims.w / 2, photoAreaH + stripH * 0.33);
-      ctx.fillText(stampLines[1], dims.w / 2, photoAreaH + stripH * 0.72);
+      ctx.fillText(stampLines[0], dims.w / 2, dims.h + stripH * 0.34);
+      ctx.fillText(stampLines[1], dims.w / 2, dims.h + stripH * 0.72);
     }
   }
 
@@ -248,7 +256,7 @@ function buildSingleCanvas(img, dims, zoom, panX, panY, brightness, borderStyle,
       ctx.lineWidth / 2,
       ctx.lineWidth / 2,
       dims.w - ctx.lineWidth,
-      dims.h - ctx.lineWidth
+      totalH - ctx.lineWidth
     );
   }
   return canvas;
@@ -263,9 +271,11 @@ function buildSheetCanvas(singleCanvas, dims, paper, layout, borderStyle, alignM
   ctx.fillStyle = "#FFFFFF";
   ctx.fillRect(0, 0, paper.w, paper.h);
 
+  const tileW = singleCanvas.width;
+  const tileH = singleCanvas.height;
   const gap = layout.gap;
-  let cellW = layout.rotatePhotos ? dims.h : dims.w;
-  let cellH = layout.rotatePhotos ? dims.w : dims.h;
+  let cellW = layout.rotatePhotos ? tileH : tileW;
+  let cellH = layout.rotatePhotos ? tileW : tileH;
 
   const availW = paper.w - paper.marginX * 2 - (layout.cols - 1) * gap;
   const availH = paper.h - paper.marginTop * 2 - (layout.rows - 1) * gap;
@@ -335,13 +345,12 @@ export default function PassportSheetTool() {
   const sheetUrlRef = useRef("");
 
   const [photoTypeId, setPhotoTypeId] = useState("passport_std");
-  const [paperId, setPaperId] = useState("4x6"); // Default: 4 x 6 in Portrait
+  const [paperId, setPaperId] = useState("4x6");
   const [layoutId, setLayoutId] = useState("8");
   const [alignMode, setAlignMode] = useState("center");
   const [borderStyle, setBorderStyle] = useState("dark");
   const [showMore, setShowMore] = useState(false);
 
-  // Name blank by default = no strip; date pre-filled with today's date
   const [stampName, setStampName] = useState("");
   const [stampDate, setStampDate] = useState(getTodayFormatted);
   const [autoSwitchMsg, setAutoSwitchMsg] = useState("");
@@ -351,10 +360,10 @@ export default function PassportSheetTool() {
   const [error, setError] = useState("");
   const [faceStatus, setFaceStatus] = useState("");
 
-  // Strict 1.0x zoom default on upload (no automatic zoom-in)
+  // Starts strictly at 1.0x zoom with generous top headroom so hair never cuts off
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
-  const [panY, setPanY] = useState(25);
+  const [panY, setPanY] = useState(DEFAULT_PAN_Y);
   const [brightness, setBrightness] = useState(100);
   const [showFaceGuide, setShowFaceGuide] = useState(true);
 
@@ -384,10 +393,12 @@ export default function PassportSheetTool() {
     [hasStamp, stampName, stampDate]
   );
 
-  const stripHeightRatio = useMemo(() => {
-    const stripH = getStripHeight(activeType.h, stampLines.length);
-    return stripH / activeType.h;
-  }, [activeType.h, stampLines.length]);
+  const stripH = useMemo(
+    () => getStripHeight(activeType.h, stampLines.length),
+    [activeType.h, stampLines.length]
+  );
+  const totalTileH = activeType.h + stripH;
+  const stripHeightRatio = stripH / totalTileH;
 
   const snapToSafeLayout = useCallback((layouts, preferId, stamped) => {
     const allowed = stamped ? layouts.filter((l) => l.count <= 8) : layouts;
@@ -398,7 +409,6 @@ export default function PassportSheetTool() {
     return eight ? eight.id : pool[pool.length - 1].id;
   }, []);
 
-  // Guarantee max 8 copies whenever Name & Date strip is active
   useEffect(() => {
     if (hasStamp && layout.count > 8) {
       const nextId = snapToSafeLayout(availableLayouts, "8", true);
@@ -426,11 +436,10 @@ export default function PassportSheetTool() {
     }
   };
 
-  const runAutoFace = useCallback(async (img, dims, lineCount) => {
+  // Detect face strictly inside full dims.w × dims.h (unchanged whether name is typed or not)
+  const runAutoFace = useCallback(async (img, dims) => {
     setFaceStatus("Scanning...");
-    const stripH = getStripHeight(dims.h, lineCount);
-    const photoAreaH = dims.h - stripH;
-    const res = await detectFaceFraming(img, dims.w, photoAreaH);
+    const res = await detectFaceFraming(img, dims.w, dims.h);
     setZoom(res.zoom);
     setPanX(res.panX);
     setPanY(res.panY);
@@ -452,9 +461,8 @@ export default function PassportSheetTool() {
     const nextLayouts = nextType.layouts[paperId] || [];
     const nextId = snapToSafeLayout(nextLayouts, layoutId, hasStamp);
     setLayoutId(nextId);
-    // Keep current zoom (1.0x default) — user clicks Auto Face if they want auto-zoom
     setPanX(0);
-    setPanY(25);
+    setPanY(DEFAULT_PAN_Y);
   };
 
   const handleFileChange = async (e) => {
@@ -468,10 +476,9 @@ export default function PassportSheetTool() {
       setSourceFile(file);
       setSourceImg(img);
       setBrightness(100);
-      // Always start at true 1.0x zoom — no automatic zooming
       setZoom(1);
       setPanX(0);
-      setPanY(25);
+      setPanY(DEFAULT_PAN_Y);
       setFaceStatus("1.0× default");
     } catch (err) {
       setError(err?.message || "Could not open image.");
@@ -485,7 +492,7 @@ export default function PassportSheetTool() {
     setFaceStatus("");
     setZoom(1);
     setPanX(0);
-    setPanY(25);
+    setPanY(DEFAULT_PAN_Y);
     if (singleUrlRef.current) {
       URL.revokeObjectURL(singleUrlRef.current);
       singleUrlRef.current = "";
@@ -518,18 +525,16 @@ export default function PassportSheetTool() {
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
 
-    const stripH = getStripHeight(activeType.h, stampLines.length);
-    const photoAreaH = activeType.h - stripH;
-
     const imgW = sourceImg.naturalWidth;
     const imgH = sourceImg.naturalHeight;
-    const coverScale = Math.max(activeType.w / imgW, photoAreaH / imgH);
+    const coverScale = Math.max(activeType.w / imgW, activeType.h / imgH);
     const scale = coverScale * zoom;
     const slackX = Math.max(0, imgW * scale - activeType.w);
-    const slackY = Math.max(0, imgH * scale - photoAreaH);
+    const slackY = Math.max(0, imgH * scale - activeType.h);
 
+    const photoBoxH = boxH * (activeType.h / totalTileH);
     const dDrawX = boxW > 0 ? dx * (activeType.w / boxW) : 0;
-    const dDrawY = boxH > 0 ? dy * (activeType.h / boxH) : 0;
+    const dDrawY = photoBoxH > 0 ? dy * (activeType.h / photoBoxH) : 0;
 
     if (slackX > 1) {
       const nextPanX = startPanX + (dDrawX / (slackX / 2)) * 100;
@@ -638,6 +643,8 @@ export default function PassportSheetTool() {
     downloadBlob(blob, `${activeType.id}-${paper.id}-portrait-${layout.count}copies.jpg`);
   };
 
+  const copiesButtonLabel = `${paper.short} (${layout.count} Copies) Download`;
+
   return (
     <div className="space-y-4">
       <input
@@ -655,7 +662,7 @@ export default function PassportSheetTool() {
           whileHover={{ y: -1 }}
           whileTap={{ scale: 0.988 }}
           onClick={() => fileInputRef.current?.click()}
-          className="group w-full rounded-2xl border-2 border-dashed border-[#DFD8CB] hover:border-[#191815]/45 bg-white/95 backdrop-blur-sm px-4 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer shadow-[0_6px_22px_rgba(25,24,21,0.03)]"
+          className="group w-full rounded-2xl border-2 border-dashed border-[#DFD8CB] hover:border-[#14533D]/45 bg-white/95 backdrop-blur-sm px-4 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer shadow-[0_6px_22px_rgba(25,24,21,0.03)]"
         >
           <div className="flex items-center gap-3 min-w-0 text-left">
             <div className="w-9 h-9 rounded-xl bg-[#F3F0E9] group-hover:bg-[#191815] flex items-center justify-center transition-colors shrink-0">
@@ -725,7 +732,7 @@ export default function PassportSheetTool() {
                       <motion.button
                         type="button"
                         whileTap={{ scale: 0.95 }}
-                        onClick={() => runAutoFace(sourceImg, activeType, stampLines.length)}
+                        onClick={() => runAutoFace(sourceImg, activeType)}
                         className="px-2.5 py-1 rounded-lg bg-white border border-[#E2DDD2] text-[#191815] text-[10px] font-medium inline-flex items-center gap-1 cursor-pointer hover:border-[#191815]/30 transition-colors"
                       >
                         <ScanFace className="w-3 h-3" /> Auto Face
@@ -746,7 +753,7 @@ export default function PassportSheetTool() {
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerUp}
                     onPointerCancel={handlePointerUp}
-                    style={{ aspectRatio: `${activeType.w} / ${activeType.h}` }}
+                    style={{ aspectRatio: `${activeType.w} / ${totalTileH}` }}
                     className="relative w-36 sm:w-40 rounded-md overflow-hidden bg-white shadow-sm cursor-grab active:cursor-grabbing touch-none select-none"
                   >
                     {singlePreviewUrl && (
@@ -754,7 +761,7 @@ export default function PassportSheetTool() {
                         src={singlePreviewUrl}
                         alt="Passport crop preview"
                         draggable={false}
-                        className="w-full h-full object-cover pointer-events-none"
+                        className="w-full h-full object-contain pointer-events-none"
                       />
                     )}
                     {showFaceGuide && (
@@ -780,13 +787,13 @@ export default function PassportSheetTool() {
                       className="w-full accent-[#191815]"
                     />
                     <span className="font-semibold w-9 text-right">{zoom.toFixed(1)}×</span>
-                    {zoom > 1.01 && (
+                    {(zoom > 1.01 || panY !== DEFAULT_PAN_Y || panX !== 0) && (
                       <button
                         type="button"
                         onClick={() => {
                           setZoom(1);
                           setPanX(0);
-                          setPanY(25);
+                          setPanY(DEFAULT_PAN_Y);
                           setFaceStatus("1.0× default");
                         }}
                         className="text-[10px] text-[#7D776C] hover:text-[#191815] underline shrink-0 cursor-pointer"
@@ -825,25 +832,26 @@ export default function PassportSheetTool() {
                   )}
                 </div>
 
+                {/* Highlighted Inline Download Buttons */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.975 }}
                     onClick={handleDownloadSingle}
-                    className="py-3 px-4 rounded-2xl bg-[#FAF9F6] border border-[#DDD6C8] text-[#191815] text-xs font-semibold flex items-center justify-center gap-2 hover:bg-[#F3F0E9] transition-colors cursor-pointer"
+                    className="py-3 px-4 rounded-2xl bg-[#FBF3E2] hover:bg-[#F5E7C8] border-2 border-[#C49245] text-[#5C3B0C] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-[0_4px_14px_rgba(196,146,69,0.16)]"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Single JPG</span>
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>Single Download</span>
                   </motion.button>
 
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.975 }}
                     onClick={handleDownloadSheet}
-                    className="py-3 px-4 rounded-2xl bg-[#191815] hover:bg-[#2C2A25] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-[0_8px_20px_rgba(25,24,21,0.16)]"
+                    className="py-3 px-4 rounded-2xl bg-[#14533D] hover:bg-[#0F3F2E] text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-[0_10px_24px_rgba(20,83,61,0.28)]"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>{paper.label} ({layout.count} Copies)</span>
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{copiesButtonLabel}</span>
                   </motion.button>
                 </div>
               </div>
@@ -854,7 +862,6 @@ export default function PassportSheetTool() {
         {/* CONTROLS CARD */}
         <div className={`${sourceImg ? "lg:col-span-6 order-2" : "lg:col-span-12"}`}>
           <div className="bg-white/95 backdrop-blur-sm border border-[#E5E0D5] rounded-3xl p-5 space-y-5 shadow-[0_10px_32px_rgba(25,24,21,0.035)]">
-            {/* Paper Size + Copies (with spring layoutId pills) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="block text-[11px] font-semibold text-[#5C574D]">
@@ -879,7 +886,7 @@ export default function PassportSheetTool() {
                             className="absolute inset-0 rounded-xl bg-[#191815] shadow-xs"
                           />
                         )}
-                        <span className="relative z-10">{p.label.replace(" Paper", "")}</span>
+                        <span className="relative z-10">{p.short}</span>
                       </button>
                     );
                   })}
@@ -896,7 +903,11 @@ export default function PassportSheetTool() {
                   )}
                 </div>
 
-                <div className={`grid gap-1 p-1 rounded-2xl bg-[#F3F0E9] border border-[#E7E2D8] ${availableLayouts.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                <div
+                  className={`grid gap-1 p-1 rounded-2xl bg-[#F3F0E9] border border-[#E7E2D8] ${
+                    availableLayouts.length === 2 ? "grid-cols-2" : "grid-cols-3"
+                  }`}
+                >
                   {availableLayouts.map((item) => {
                     const active = layout.id === item.id;
                     const disabled = hasStamp && item.count > 8;
@@ -935,7 +946,6 @@ export default function PassportSheetTool() {
               </div>
             </div>
 
-            {/* Flat Photo Type Chips */}
             <div className="space-y-2">
               <label className="block text-[11px] font-semibold text-[#5C574D]">
                 Photo Type
@@ -959,7 +969,6 @@ export default function PassportSheetTool() {
               </div>
             </div>
 
-            {/* Direct Optional Name & Date (Auto caps 12 -> 8) */}
             <div className="space-y-2 pt-3 border-t border-[#EEEAE2]">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-semibold text-[#5C574D]">
@@ -1019,14 +1028,13 @@ export default function PassportSheetTool() {
                     className="text-[10px] text-[#9A9488]"
                   >
                     {hasStamp
-                      ? `Shown on all ${layout.count} copies (max 8 with name).`
+                      ? `Strip added below photo (zero crop change · max 8 copies).`
                       : "Leave name blank for plain photos (up to 12 copies)."}
                   </motion.p>
                 )}
               </AnimatePresence>
             </div>
 
-            {/* Collapsible Adjustments */}
             <div className="pt-2 border-t border-[#EEEAE2]">
               <button
                 type="button"
@@ -1116,6 +1124,36 @@ export default function PassportSheetTool() {
           </div>
         </div>
       </div>
+
+      {/* Floating Sticky Download Bar — always visible on mobile & desktop via portal */}
+      {sourceImg &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed bottom-0 inset-x-0 z-40 bg-white/92 backdrop-blur-xl border-t border-[#E2DDD2] shadow-[0_-10px_32px_rgba(25,24,21,0.1)] px-3.5 sm:px-6 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="max-w-5xl mx-auto grid grid-cols-12 gap-2.5">
+              <button
+                type="button"
+                onClick={handleDownloadSingle}
+                className="col-span-5 py-3 px-2.5 sm:px-4 rounded-2xl bg-[#FBF3E2] hover:bg-[#F5E7C8] border-2 border-[#C49245] text-[#5C3B0C] text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Single Download</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadSheet}
+                className="col-span-7 py-3 px-3 sm:px-5 rounded-2xl bg-[#14533D] hover:bg-[#0F3F2E] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 shadow-[0_8px_22px_rgba(20,83,61,0.28)] active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {paper.short} · {layout.count} Copies Download
+                </span>
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

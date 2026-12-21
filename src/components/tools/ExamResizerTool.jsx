@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Upload,
@@ -70,6 +71,8 @@ const FORMAT_OPTIONS = [
   { id: "image/png", label: "PNG" },
 ];
 
+const DEFAULT_PAN_Y = 70;
+
 function getTodayFormatted() {
   const d = new Date();
   const dd = String(d.getDate()).padStart(2, "0");
@@ -84,12 +87,11 @@ export default function ExamResizerTool() {
   const dragRef = useRef(null);
   const outputUrlRef = useRef("");
 
-  const [section, setSection] = useState("photo"); // "photo" | "signature"
+  const [section, setSection] = useState("photo");
   const [sourceFile, setSourceFile] = useState(null);
   const [sourceImg, setSourceImg] = useState(null);
   const [showMore, setShowMore] = useState(false);
 
-  // Photo controls
   const [photoQualityId, setPhotoQualityId] = useState("original");
   const [photoDimId, setPhotoDimId] = useState("orig_dim");
   const [photoW, setPhotoW] = useState(350);
@@ -108,14 +110,12 @@ export default function ExamResizerTool() {
   const [cropEnabled, setCropEnabled] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
-  const [panY, setPanY] = useState(0);
+  const [panY, setPanY] = useState(DEFAULT_PAN_Y);
   const [faceStatus, setFaceStatus] = useState("");
 
-  // Name & Date: blank name = no strip
   const [stampName, setStampName] = useState("");
   const [stampDate, setStampDate] = useState(getTodayFormatted);
 
-  // Signature controls
   const [signQualityId, setSignQualityId] = useState("su20");
   const [signDimId, setSignDimId] = useState("sign_std");
   const [signW, setSignW] = useState(300);
@@ -204,7 +204,7 @@ export default function ExamResizerTool() {
     setCropEnabled(false);
     setZoom(1);
     setPanX(0);
-    setPanY(0);
+    setPanY(DEFAULT_PAN_Y);
     if (outputUrlRef.current) {
       URL.revokeObjectURL(outputUrlRef.current);
       outputUrlRef.current = "";
@@ -243,7 +243,7 @@ export default function ExamResizerTool() {
       setSourceImg(img);
       setZoom(1);
       setPanX(0);
-      setPanY(0);
+      setPanY(DEFAULT_PAN_Y);
       setRotation(0);
       setFlipH(false);
       setSignRotation(0);
@@ -264,8 +264,11 @@ export default function ExamResizerTool() {
       setCropEnabled(false);
       setZoom(1);
       setPanX(0);
-      setPanY(0);
+      setPanY(DEFAULT_PAN_Y);
       setFaceStatus("");
+    } else {
+      setPanX(0);
+      setPanY(DEFAULT_PAN_Y);
     }
   };
 
@@ -473,6 +476,12 @@ export default function ExamResizerTool() {
     ? activePhotoQ.id === "custom" ? photoMinKB : activePhotoQ.minKB
     : activeSignQ.id === "scustom" ? signMinKB : activeSignQ.minKB;
 
+  const downloadLabel = isPhoto
+    ? result?.status === "original"
+      ? "Download HD Photo"
+      : "Download Photo"
+    : "Download Signature";
+
   return (
     <div className="space-y-4">
       <input
@@ -529,7 +538,7 @@ export default function ExamResizerTool() {
             whileHover={{ y: -1 }}
             whileTap={{ scale: 0.99 }}
             onClick={() => fileInputRef.current?.click()}
-            className="flex-1 rounded-2xl border-2 border-dashed border-[#DFD8CB] hover:border-[#191815]/40 bg-white/92 backdrop-blur-sm px-4 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+            className="flex-1 rounded-2xl border-2 border-dashed border-[#DFD8CB] hover:border-[#14533D]/45 bg-white/92 backdrop-blur-sm px-4 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0 text-left">
               <Upload className="w-4 h-4 text-[#5C574D] shrink-0" />
@@ -570,7 +579,6 @@ export default function ExamResizerTool() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* PREVIEW (Shown after upload) */}
         {sourceImg && (
           <div className="lg:col-span-6 space-y-3">
             <div className="bg-white/92 backdrop-blur-sm rounded-3xl border border-[#E5E0D5] p-4 sm:p-5 space-y-3.5 shadow-[0_8px_30px_rgba(25,24,21,0.04)]">
@@ -614,7 +622,7 @@ export default function ExamResizerTool() {
                           if (cropEnabled) {
                             setZoom(1);
                             setPanX(0);
-                            setPanY(0);
+                            setPanY(DEFAULT_PAN_Y);
                             setFaceStatus("");
                           }
                         }}
@@ -697,15 +705,18 @@ export default function ExamResizerTool() {
                     )}
                   </div>
 
+                  {/* Highlighted Studio Pine Emerald Download Button */}
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.98 }}
                     onClick={handleDownload}
                     disabled={processing}
-                    className="w-full py-3 px-5 rounded-2xl bg-[#191815] hover:bg-[#2C2A25] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shadow-[0_8px_20px_rgba(25,24,21,0.14)]"
+                    className="w-full py-3.5 px-5 rounded-2xl bg-[#14533D] hover:bg-[#0F3F2E] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shadow-[0_10px_24px_rgba(20,83,61,0.28)]"
                   >
-                    <Download className="w-4 h-4" />
-                    <span>Download ({formatBytes(result.size)})</span>
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>
+                      {downloadLabel} ({formatBytes(result.size)})
+                    </span>
                   </motion.button>
                 </div>
               )}
@@ -713,7 +724,6 @@ export default function ExamResizerTool() {
           </div>
         )}
 
-        {/* CONTROLS CARD */}
         <div className={`${sourceImg ? "lg:col-span-6" : "lg:col-span-12"}`}>
           <div className="bg-white/92 backdrop-blur-sm border border-[#E5E0D5] rounded-3xl p-5 space-y-5 shadow-[0_6px_24px_rgba(25,24,21,0.03)]">
             {isPhoto ? (
@@ -765,7 +775,6 @@ export default function ExamResizerTool() {
                   </div>
                 </div>
 
-                {/* Direct Optional Name & Date (No ON/OFF toggle) */}
                 <div className="space-y-2 pt-3 border-t border-[#EEEAE2]">
                   <div className="flex items-center justify-between">
                     <label className="text-[11px] font-semibold text-[#5C574D]">
@@ -807,7 +816,6 @@ export default function ExamResizerTool() {
                   </p>
                 </div>
 
-                {/* ALWAYS-POPULATED MORE OPTIONS (PHOTO) */}
                 <div className="pt-2 border-t border-[#EEEAE2]">
                   <button
                     type="button"
@@ -831,7 +839,6 @@ export default function ExamResizerTool() {
                         className="overflow-hidden"
                       >
                         <div className="pt-3.5 space-y-4">
-                          {/* Custom Size & KB Range (always accessible) */}
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                             <div>
                               <label className="block text-[10px] text-[#7D776C] mb-1">Width (px)</label>
@@ -891,7 +898,6 @@ export default function ExamResizerTool() {
                             </div>
                           </div>
 
-                          {/* Rotate, Flip & Border */}
                           <div className="flex flex-wrap items-center justify-between gap-2.5">
                             <div className="flex items-center gap-1.5">
                               <button
@@ -938,7 +944,6 @@ export default function ExamResizerTool() {
                             </div>
                           </div>
 
-                          {/* Brightness & Contrast Sliders */}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
                             <label className="block space-y-1">
                               <span className="flex items-center justify-between text-[#4C4840]">
@@ -977,7 +982,6 @@ export default function ExamResizerTool() {
                             </label>
                           </div>
 
-                          {/* Fit Mode + Background Color + Output Format */}
                           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <div className="inline-flex p-1 rounded-xl bg-[#F3F0E9]">
@@ -1121,7 +1125,6 @@ export default function ExamResizerTool() {
                   </div>
                 </div>
 
-                {/* ALWAYS-POPULATED MORE OPTIONS (SIGNATURE) */}
                 <div className="pt-2 border-t border-[#EEEAE2]">
                   <button
                     type="button"
@@ -1145,7 +1148,6 @@ export default function ExamResizerTool() {
                         className="overflow-hidden"
                       >
                         <div className="pt-3.5 space-y-4">
-                          {/* Custom Signature Dimensions & KB */}
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                             <div>
                               <label className="block text-[10px] text-[#7D776C] mb-1">Width (px)</label>
@@ -1205,7 +1207,6 @@ export default function ExamResizerTool() {
                             </div>
                           </div>
 
-                          {/* Ink Cleanup, Ink Darkness & Ink Color */}
                           <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
@@ -1261,7 +1262,6 @@ export default function ExamResizerTool() {
                             )}
                           </div>
 
-                          {/* Rotate + White Margin Padding + Reset */}
                           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                             <button
                               type="button"
@@ -1308,6 +1308,38 @@ export default function ExamResizerTool() {
           </div>
         </div>
       </div>
+
+      {/* Floating Sticky Download Bar — always visible on mobile & desktop */}
+      {sourceImg &&
+        result &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed bottom-0 inset-x-0 z-40 bg-white/92 backdrop-blur-xl border-t border-[#E2DDD2] shadow-[0_-10px_32px_rgba(25,24,21,0.1)] px-3.5 sm:px-6 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="max-w-5xl mx-auto flex items-center gap-2.5">
+              <div className="hidden sm:flex flex-col min-w-0 pr-2">
+                <span className="text-xs font-semibold text-[#191815] leading-tight">
+                  {result.width}×{result.height} px
+                </span>
+                <span className="text-[11px] text-[#7D776C] leading-tight">
+                  {formatBytes(result.size)}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={processing}
+                className="flex-1 py-3 px-5 rounded-2xl bg-[#14533D] hover:bg-[#0F3F2E] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-[0_8px_22px_rgba(20,83,61,0.28)] active:scale-[0.985] transition-all cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>
+                  {downloadLabel} ({formatBytes(result.size)})
+                </span>
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

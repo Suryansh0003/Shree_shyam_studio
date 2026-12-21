@@ -36,7 +36,7 @@ export default function ToolsPage({ onBack, initialTab = "exam" }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.25 }}
-      className="relative min-h-screen bg-[#F7F5F0] text-[#191815] pb-14 overflow-x-clip"
+      className="relative min-h-screen bg-[#F7F5F0] text-[#191815] pb-28 overflow-x-clip"
     >
       <WinterBackdrop variant="subtle" />
 
