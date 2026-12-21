@@ -1,89 +1,201 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Upload,
   Download,
   RotateCcw,
   ZoomIn,
-  MoveVertical,
-  MoveHorizontal,
   Sun,
   Grid,
-  Check,
+  ScanFace,
+  Move,
+  ChevronDown,
+  ChevronUp,
+  X,
+  Info,
 } from "lucide-react";
 import {
   loadImageFromFile,
   canvasToBlob,
   downloadBlob,
+  detectFaceFraming,
 } from "../../utils/imageTools";
 
-// Exact dimensions at 300 DPI (1 inch = 25.4 mm)
-const PASSPORT_PRESETS = [
+// Strictly PORTRAIT (width < height) at 300 DPI; 4x6 in is default
+const PAPER_SIZES = [
+  { id: "4x6", label: "4 × 6 in", w: 1200, h: 1800, marginTop: 30, marginX: 38, defaultAlign: "center" },
+  { id: "8x12", label: "8 × 12 in", w: 2400, h: 3600, marginTop: 95, marginX: 75, defaultAlign: "top" },
+  { id: "a4", label: "A4 Paper", w: 2480, h: 3508, marginTop: 95, marginX: 80, defaultAlign: "top" },
+];
+
+const PHOTO_TYPES = [
   {
-    id: "in_passport",
-    label: "Indian Passport",
-    sub: "35 × 45 mm",
+    id: "passport_std",
+    label: "Passport 35×45",
+    subLabel: "35 × 45 mm",
     w: 413,
     h: 531,
-    layouts: [
-      { id: "8up", count: 8, cols: 4, rows: 2, sheetW: 1800, sheetH: 1200, gap: 24, sheetLabel: "4×6 in" },
-      { id: "6up", count: 6, cols: 3, rows: 2, sheetW: 1800, sheetH: 1200, gap: 36, sheetLabel: "4×6 in" },
-      { id: "4up", count: 4, cols: 2, rows: 2, sheetW: 1800, sheetH: 1200, gap: 48, sheetLabel: "4×6 in" },
-    ],
+    layouts: {
+      "4x6": [
+        { id: "6", count: 6, cols: 2, rows: 3, gap: 34 },
+        { id: "8", count: 8, cols: 2, rows: 4, gap: 22, rotatePhotos: true },
+        { id: "12", count: 12, cols: 3, rows: 4, gap: 20 },
+      ],
+      "8x12": [
+        { id: "6", count: 6, cols: 3, rows: 2, gap: 40 },
+        { id: "8", count: 8, cols: 4, rows: 2, gap: 36 },
+        { id: "12", count: 12, cols: 4, rows: 3, gap: 34 },
+      ],
+      a4: [
+        { id: "6", count: 6, cols: 3, rows: 2, gap: 40 },
+        { id: "8", count: 8, cols: 4, rows: 2, gap: 36 },
+        { id: "12", count: 12, cols: 4, rows: 3, gap: 34 },
+      ],
+    },
+  },
+  {
+    id: "passport_lg",
+    label: "Passport 40×50",
+    subLabel: "40 × 50 mm",
+    w: 472,
+    h: 591,
+    layouts: {
+      "4x6": [
+        { id: "6", count: 6, cols: 2, rows: 3, gap: 30 },
+        { id: "8", count: 8, cols: 2, rows: 4, gap: 20, rotatePhotos: true },
+        { id: "12", count: 12, cols: 3, rows: 4, gap: 20 },
+      ],
+      "8x12": [
+        { id: "6", count: 6, cols: 3, rows: 2, gap: 40 },
+        { id: "8", count: 8, cols: 4, rows: 2, gap: 36 },
+        { id: "12", count: 12, cols: 4, rows: 3, gap: 34 },
+      ],
+      a4: [
+        { id: "6", count: 6, cols: 3, rows: 2, gap: 40 },
+        { id: "8", count: 8, cols: 4, rows: 2, gap: 36 },
+        { id: "12", count: 12, cols: 4, rows: 3, gap: 34 },
+      ],
+    },
   },
   {
     id: "pan_card",
     label: "PAN Card",
-    sub: "25 × 35 mm",
+    subLabel: "25 × 35 mm",
     w: 295,
     h: 413,
-    layouts: [
-      { id: "12up", count: 12, cols: 3, rows: 4, sheetW: 1200, sheetH: 1800, gap: 24, sheetLabel: "4×6 in" },
-      { id: "8up", count: 8, cols: 4, rows: 2, sheetW: 1800, sheetH: 1200, gap: 36, sheetLabel: "4×6 in" },
-    ],
+    layouts: {
+      "4x6": [
+        { id: "6", count: 6, cols: 3, rows: 2, gap: 28 },
+        { id: "8", count: 8, cols: 2, rows: 4, gap: 24 },
+        { id: "12", count: 12, cols: 3, rows: 4, gap: 24 },
+      ],
+      "8x12": [
+        { id: "6", count: 6, cols: 3, rows: 2, gap: 32 },
+        { id: "8", count: 8, cols: 4, rows: 2, gap: 28 },
+        { id: "12", count: 12, cols: 6, rows: 2, gap: 28 },
+      ],
+      a4: [
+        { id: "6", count: 6, cols: 3, rows: 2, gap: 32 },
+        { id: "8", count: 8, cols: 4, rows: 2, gap: 28 },
+        { id: "12", count: 12, cols: 6, rows: 2, gap: 28 },
+      ],
+    },
   },
   {
     id: "us_visa",
-    label: "US Visa / 2×2 in",
-    sub: "51 × 51 mm",
+    label: "US Visa 2×2",
+    subLabel: "51 × 51 mm",
     w: 600,
     h: 600,
-    layouts: [
-      { id: "6up", count: 6, cols: 3, rows: 2, sheetW: 2100, sheetH: 1500, gap: 32, sheetLabel: "5×7 in" },
-      { id: "4up", count: 4, cols: 2, rows: 2, sheetW: 2100, sheetH: 1500, gap: 48, sheetLabel: "5×7 in" },
-      { id: "2up", count: 2, cols: 2, rows: 1, sheetW: 1800, sheetH: 1200, gap: 60, sheetLabel: "4×6 in" },
-    ],
+    layouts: {
+      "4x6": [
+        { id: "2", count: 2, cols: 1, rows: 2, gap: 34 },
+        { id: "4", count: 4, cols: 2, rows: 2, gap: 24 },
+        { id: "6", count: 6, cols: 2, rows: 3, gap: 22 },
+      ],
+      "8x12": [
+        { id: "4", count: 4, cols: 2, rows: 2, gap: 34 },
+        { id: "6", count: 6, cols: 3, rows: 2, gap: 30 },
+        { id: "8", count: 8, cols: 2, rows: 4, gap: 28 },
+      ],
+      a4: [
+        { id: "4", count: 4, cols: 2, rows: 2, gap: 34 },
+        { id: "6", count: 6, cols: 3, rows: 2, gap: 30 },
+        { id: "8", count: 8, cols: 2, rows: 4, gap: 28 },
+      ],
+    },
   },
   {
     id: "stamp",
-    label: "Stamp Size",
-    sub: "20 × 25 mm",
+    label: "Stamp",
+    subLabel: "20 × 25 mm",
     w: 236,
     h: 295,
-    layouts: [
-      { id: "18up", count: 18, cols: 6, rows: 3, sheetW: 1800, sheetH: 1200, gap: 28, sheetLabel: "4×6 in" },
-      { id: "12up", count: 12, cols: 4, rows: 3, sheetW: 1800, sheetH: 1200, gap: 36, sheetLabel: "4×6 in" },
-    ],
+    layouts: {
+      "4x6": [
+        { id: "8", count: 8, cols: 4, rows: 2, gap: 24 },
+        { id: "12", count: 12, cols: 4, rows: 3, gap: 24 },
+        { id: "16", count: 16, cols: 4, rows: 4, gap: 24 },
+      ],
+      "8x12": [
+        { id: "8", count: 8, cols: 4, rows: 2, gap: 28 },
+        { id: "12", count: 12, cols: 6, rows: 2, gap: 26 },
+        { id: "16", count: 16, cols: 8, rows: 2, gap: 24 },
+      ],
+      a4: [
+        { id: "8", count: 8, cols: 4, rows: 2, gap: 28 },
+        { id: "12", count: 12, cols: 6, rows: 2, gap: 26 },
+        { id: "16", count: 16, cols: 8, rows: 2, gap: 24 },
+      ],
+    },
   },
 ];
 
-function drawFramedPhoto(ctx, img, targetW, targetH, zoom, panX, panY, brightness) {
+function getTodayFormatted() {
+  const d = new Date();
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+
+function getStripHeight(tileH, lineCount) {
+  if (lineCount <= 0) return 0;
+  return Math.max(46, Math.round(tileH * (lineCount === 2 ? 0.17 : 0.115)));
+}
+
+function fitFontSize(ctx, lines, maxWidth, startSize, minSize = 11) {
+  let size = startSize;
+  while (size > minSize) {
+    ctx.font = `700 ${size}px Arial, Helvetica, sans-serif`;
+    const widest = Math.max(...lines.map((line) => ctx.measureText(line).width));
+    if (widest <= maxWidth) return size;
+    size -= 1;
+  }
+  return minSize;
+}
+
+function drawFramedPhoto(ctx, img, targetW, photoAreaH, zoom, panX, panY, brightness) {
   ctx.fillStyle = "#FFFFFF";
-  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.fillRect(0, 0, targetW, photoAreaH);
 
   const imgW = img.naturalWidth;
   const imgH = img.naturalHeight;
-  const coverScale = Math.max(targetW / imgW, targetH / imgH);
+  const coverScale = Math.max(targetW / imgW, photoAreaH / imgH);
   const scale = coverScale * zoom;
 
   const drawW = imgW * scale;
   const drawH = imgH * scale;
-  const slackX = drawW - targetW;
-  const slackY = drawH - targetH;
+  const slackX = Math.max(0, drawW - targetW);
+  const slackY = Math.max(0, drawH - photoAreaH);
 
   const drawX = -slackX / 2 + (panX / 100) * (slackX / 2);
   const drawY = -slackY / 2 + (panY / 100) * (slackY / 2);
 
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, targetW, photoAreaH);
+  ctx.clip();
   ctx.filter = `brightness(${brightness}%)`;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
@@ -91,54 +203,124 @@ function drawFramedPhoto(ctx, img, targetW, targetH, zoom, panX, panY, brightnes
   ctx.restore();
 }
 
-function buildSingleCanvas(img, preset, zoom, panX, panY, brightness) {
+function buildSingleCanvas(img, dims, zoom, panX, panY, brightness, borderStyle, stampLines) {
   const canvas = document.createElement("canvas");
-  canvas.width = preset.w;
-  canvas.height = preset.h;
+  canvas.width = dims.w;
+  canvas.height = dims.h;
   const ctx = canvas.getContext("2d");
-  drawFramedPhoto(ctx, img, preset.w, preset.h, zoom, panX, panY, brightness);
+
+  const stripH = getStripHeight(dims.h, stampLines.length);
+  const photoAreaH = dims.h - stripH;
+
+  drawFramedPhoto(ctx, img, dims.w, photoAreaH, zoom, panX, panY, brightness);
+
+  if (stampLines.length > 0 && stripH > 0) {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, photoAreaH, dims.w, stripH);
+
+    ctx.strokeStyle = "#CBD5E1";
+    ctx.lineWidth = Math.max(1.5, Math.round(dims.w / 320));
+    ctx.beginPath();
+    ctx.moveTo(0, photoAreaH + 0.5);
+    ctx.lineTo(dims.w, photoAreaH + 0.5);
+    ctx.stroke();
+
+    const startSize = Math.floor(stripH / (stampLines.length === 2 ? 2.55 : 1.75));
+    const fontSize = fitFontSize(ctx, stampLines, dims.w * 0.9, Math.max(12, startSize), 10);
+
+    ctx.font = `700 ${fontSize}px Arial, Helvetica, sans-serif`;
+    ctx.fillStyle = "#111111";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    if (stampLines.length === 1) {
+      ctx.fillText(stampLines[0], dims.w / 2, photoAreaH + stripH / 2);
+    } else {
+      ctx.fillText(stampLines[0], dims.w / 2, photoAreaH + stripH * 0.33);
+      ctx.fillText(stampLines[1], dims.w / 2, photoAreaH + stripH * 0.72);
+    }
+  }
+
+  if (borderStyle !== "none") {
+    ctx.strokeStyle = borderStyle === "dark" ? "#1E293B" : "#94A3B8";
+    ctx.lineWidth = borderStyle === "dark" ? 4 : 2;
+    ctx.strokeRect(
+      ctx.lineWidth / 2,
+      ctx.lineWidth / 2,
+      dims.w - ctx.lineWidth,
+      dims.h - ctx.lineWidth
+    );
+  }
   return canvas;
 }
 
-function buildSheetCanvas(singleCanvas, preset, layout, showCutBorder) {
+function buildSheetCanvas(singleCanvas, dims, paper, layout, borderStyle, alignMode) {
   const sheet = document.createElement("canvas");
-  sheet.width = layout.sheetW;
-  sheet.height = layout.sheetH;
+  sheet.width = paper.w;
+  sheet.height = paper.h;
   const ctx = sheet.getContext("2d");
 
   ctx.fillStyle = "#FFFFFF";
-  ctx.fillRect(0, 0, layout.sheetW, layout.sheetH);
+  ctx.fillRect(0, 0, paper.w, paper.h);
 
   const gap = layout.gap;
-  const gridW = layout.cols * preset.w + (layout.cols - 1) * gap;
-  const gridH = layout.rows * preset.h + (layout.rows - 1) * gap;
-  const startX = Math.round((layout.sheetW - gridW) / 2);
-  const startY = Math.round((layout.sheetH - gridH) / 2);
+  let cellW = layout.rotatePhotos ? dims.h : dims.w;
+  let cellH = layout.rotatePhotos ? dims.w : dims.h;
+
+  const availW = paper.w - paper.marginX * 2 - (layout.cols - 1) * gap;
+  const availH = paper.h - paper.marginTop * 2 - (layout.rows - 1) * gap;
+  const fitScale = Math.min(availW / (layout.cols * cellW), availH / (layout.rows * cellH), 1);
+  if (fitScale < 1) {
+    cellW = Math.round(cellW * fitScale);
+    cellH = Math.round(cellH * fitScale);
+  }
+
+  const gridW = layout.cols * cellW + (layout.cols - 1) * gap;
+  const gridH = layout.rows * cellH + (layout.rows - 1) * gap;
+  const startX = Math.round((paper.w - gridW) / 2);
+  const startY =
+    alignMode === "top"
+      ? paper.marginTop
+      : Math.max(paper.marginTop, Math.round((paper.h - gridH) / 2));
 
   for (let r = 0; r < layout.rows; r++) {
     for (let c = 0; c < layout.cols; c++) {
-      const x = startX + c * (preset.w + gap);
-      const y = startY + r * (preset.h + gap);
-      ctx.drawImage(singleCanvas, x, y, preset.w, preset.h);
+      const x = startX + c * (cellW + gap);
+      const y = startY + r * (cellH + gap);
 
-      if (showCutBorder) {
-        ctx.strokeStyle = "#CBD5E1";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x - 1, y - 1, preset.w + 2, preset.h + 2);
+      if (layout.rotatePhotos) {
+        ctx.save();
+        ctx.translate(x + cellW / 2, y + cellH / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.drawImage(singleCanvas, -cellH / 2, -cellW / 2, cellH, cellW);
+        ctx.restore();
+      } else {
+        ctx.drawImage(singleCanvas, x, y, cellW, cellH);
+      }
+
+      if (borderStyle !== "none") {
+        ctx.strokeStyle = borderStyle === "dark" ? "#1E293B" : "#94A3B8";
+        ctx.lineWidth = paper.w >= 2000 ? 4 : 3;
+        ctx.strokeRect(
+          x - ctx.lineWidth / 2,
+          y - ctx.lineWidth / 2,
+          cellW + ctx.lineWidth,
+          cellH + ctx.lineWidth
+        );
       }
     }
   }
 
-  const bottomMargin = layout.sheetH - (startY + gridH);
-  if (bottomMargin >= 48) {
-    ctx.fillStyle = "#94A3B8";
-    ctx.font = "500 20px Arial, Helvetica, sans-serif";
+  const bottomRemaining = paper.h - (startY + gridH);
+  if (bottomRemaining >= 64) {
+    ctx.fillStyle = "#64748B";
+    ctx.font = `500 ${paper.w >= 2000 ? 28 : 20}px Arial, Helvetica, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(
-      `Shree Shyam Photo Studio · ${layout.sheetLabel} · ${preset.label} (${preset.sub}) · ${layout.count} copies · 300 DPI`,
-      layout.sheetW / 2,
-      layout.sheetH - Math.round(bottomMargin / 2)
+      `Shree Shyam Photo Studio · ${paper.label} Portrait · ${dims.label} · ${layout.count} copies`,
+      paper.w / 2,
+      startY + gridH + 40
     );
   }
 
@@ -147,39 +329,132 @@ function buildSheetCanvas(singleCanvas, preset, layout, showCutBorder) {
 
 export default function PassportSheetTool() {
   const fileInputRef = useRef(null);
+  const cropBoxRef = useRef(null);
+  const dragRef = useRef(null);
   const singleUrlRef = useRef("");
   const sheetUrlRef = useRef("");
 
-  const [presetId, setPresetId] = useState("in_passport");
-  const [layoutId, setLayoutId] = useState("8up");
+  const [photoTypeId, setPhotoTypeId] = useState("passport_std");
+  const [paperId, setPaperId] = useState("4x6"); // Default: 4 x 6 in Portrait
+  const [layoutId, setLayoutId] = useState("8");
+  const [alignMode, setAlignMode] = useState("center");
+  const [borderStyle, setBorderStyle] = useState("dark");
+  const [showMore, setShowMore] = useState(false);
+
+  // Name blank by default = no strip; date pre-filled with today's date
+  const [stampName, setStampName] = useState("");
+  const [stampDate, setStampDate] = useState(getTodayFormatted);
+  const [autoSwitchMsg, setAutoSwitchMsg] = useState("");
 
   const [sourceFile, setSourceFile] = useState(null);
   const [sourceImg, setSourceImg] = useState(null);
   const [error, setError] = useState("");
+  const [faceStatus, setFaceStatus] = useState("");
 
-  const [zoom, setZoom] = useState(1.1);
+  // Strict 1.0x zoom default on upload (no automatic zoom-in)
+  const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
-  const [panY, setPanY] = useState(35);
+  const [panY, setPanY] = useState(25);
   const [brightness, setBrightness] = useState(100);
-  const [showCutBorder, setShowCutBorder] = useState(true);
   const [showFaceGuide, setShowFaceGuide] = useState(true);
 
   const [singlePreviewUrl, setSinglePreviewUrl] = useState("");
   const [sheetPreviewUrl, setSheetPreviewUrl] = useState("");
 
-  const preset = useMemo(
-    () => PASSPORT_PRESETS.find((p) => p.id === presetId) || PASSPORT_PRESETS[0],
-    [presetId]
+  const activeType = useMemo(
+    () => PHOTO_TYPES.find((p) => p.id === photoTypeId) || PHOTO_TYPES[0],
+    [photoTypeId]
   );
+
+  const paper = useMemo(
+    () => PAPER_SIZES.find((p) => p.id === paperId) || PAPER_SIZES[0],
+    [paperId]
+  );
+
+  const availableLayouts = activeType.layouts[paper.id] || activeType.layouts["4x6"];
 
   const layout = useMemo(
-    () => preset.layouts.find((l) => l.id === layoutId) || preset.layouts[0],
-    [preset, layoutId]
+    () => availableLayouts.find((l) => l.id === layoutId) || availableLayouts[0],
+    [availableLayouts, layoutId]
   );
 
-  const handleSelectPreset = (nextPreset) => {
-    setPresetId(nextPreset.id);
-    setLayoutId(nextPreset.layouts[0].id);
+  const hasStamp = stampName.trim().length > 0;
+  const stampLines = useMemo(
+    () => (hasStamp ? [stampName.trim().toUpperCase(), stampDate.trim()].filter(Boolean) : []),
+    [hasStamp, stampName, stampDate]
+  );
+
+  const stripHeightRatio = useMemo(() => {
+    const stripH = getStripHeight(activeType.h, stampLines.length);
+    return stripH / activeType.h;
+  }, [activeType.h, stampLines.length]);
+
+  const snapToSafeLayout = useCallback((layouts, preferId, stamped) => {
+    const allowed = stamped ? layouts.filter((l) => l.count <= 8) : layouts;
+    const pool = allowed.length > 0 ? allowed : layouts;
+    const exact = pool.find((l) => l.id === preferId);
+    if (exact) return exact.id;
+    const eight = pool.find((l) => l.count === 8);
+    return eight ? eight.id : pool[pool.length - 1].id;
+  }, []);
+
+  // Guarantee max 8 copies whenever Name & Date strip is active
+  useEffect(() => {
+    if (hasStamp && layout.count > 8) {
+      const nextId = snapToSafeLayout(availableLayouts, "8", true);
+      setLayoutId(nextId);
+      setAutoSwitchMsg("Switched to 8 copies so name & date stay crisp.");
+    }
+  }, [hasStamp, layout.count, availableLayouts, snapToSafeLayout]);
+
+  useEffect(() => {
+    if (!autoSwitchMsg) return;
+    const t = setTimeout(() => setAutoSwitchMsg(""), 4000);
+    return () => clearTimeout(t);
+  }, [autoSwitchMsg]);
+
+  const handleNameChange = (e) => {
+    const val = e.target.value;
+    setStampName(val);
+    const willHaveStamp = val.trim().length > 0;
+    if (willHaveStamp && layout.count > 8) {
+      const nextId = snapToSafeLayout(availableLayouts, "8", true);
+      setLayoutId(nextId);
+      setAutoSwitchMsg("Switched to 8 copies so name & date stay crisp.");
+    } else if (!willHaveStamp) {
+      setAutoSwitchMsg("");
+    }
+  };
+
+  const runAutoFace = useCallback(async (img, dims, lineCount) => {
+    setFaceStatus("Scanning...");
+    const stripH = getStripHeight(dims.h, lineCount);
+    const photoAreaH = dims.h - stripH;
+    const res = await detectFaceFraming(img, dims.w, photoAreaH);
+    setZoom(res.zoom);
+    setPanX(res.panX);
+    setPanY(res.panY);
+    if (res.method === "detected") setFaceStatus("Face centered");
+    else if (res.method === "estimated") setFaceStatus("Auto-focused");
+    else setFaceStatus("Drag to center");
+  }, []);
+
+  const handleSelectPaper = (nextPaper) => {
+    setPaperId(nextPaper.id);
+    setAlignMode(nextPaper.defaultAlign);
+    const nextLayouts = activeType.layouts[nextPaper.id] || [];
+    const nextId = snapToSafeLayout(nextLayouts, layoutId, hasStamp);
+    setLayoutId(nextId);
+  };
+
+  const handleSelectType = (nextType) => {
+    setPhotoTypeId(nextType.id);
+    const nextLayouts = nextType.layouts[paperId] || [];
+    const nextId = snapToSafeLayout(nextLayouts, layoutId, hasStamp);
+    setLayoutId(nextId);
+    // Keep current zoom (1.0x default) — user clicks Auto Face if they want auto-zoom
+    setPanX(0);
+    setPanY(25);
   };
 
   const handleFileChange = async (e) => {
@@ -192,10 +467,12 @@ export default function PassportSheetTool() {
       const img = await loadImageFromFile(file);
       setSourceFile(file);
       setSourceImg(img);
-      setZoom(1.1);
-      setPanX(0);
-      setPanY(35);
       setBrightness(100);
+      // Always start at true 1.0x zoom — no automatic zooming
+      setZoom(1);
+      setPanX(0);
+      setPanY(25);
+      setFaceStatus("1.0× default");
     } catch (err) {
       setError(err?.message || "Could not open image.");
     }
@@ -205,6 +482,10 @@ export default function PassportSheetTool() {
     setSourceFile(null);
     setSourceImg(null);
     setError("");
+    setFaceStatus("");
+    setZoom(1);
+    setPanX(0);
+    setPanY(25);
     if (singleUrlRef.current) {
       URL.revokeObjectURL(singleUrlRef.current);
       singleUrlRef.current = "";
@@ -217,6 +498,60 @@ export default function PassportSheetTool() {
     setSheetPreviewUrl("");
   };
 
+  const handlePointerDown = (e) => {
+    if (!sourceImg || !cropBoxRef.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = cropBoxRef.current.getBoundingClientRect();
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startPanX: panX,
+      startPanY: panY,
+      boxW: rect.width,
+      boxH: rect.height,
+    };
+  };
+
+  const handlePointerMove = (e) => {
+    if (!dragRef.current || !sourceImg) return;
+    const { startX, startY, startPanX, startPanY, boxW, boxH } = dragRef.current;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+
+    const stripH = getStripHeight(activeType.h, stampLines.length);
+    const photoAreaH = activeType.h - stripH;
+
+    const imgW = sourceImg.naturalWidth;
+    const imgH = sourceImg.naturalHeight;
+    const coverScale = Math.max(activeType.w / imgW, photoAreaH / imgH);
+    const scale = coverScale * zoom;
+    const slackX = Math.max(0, imgW * scale - activeType.w);
+    const slackY = Math.max(0, imgH * scale - photoAreaH);
+
+    const dDrawX = boxW > 0 ? dx * (activeType.w / boxW) : 0;
+    const dDrawY = boxH > 0 ? dy * (activeType.h / boxH) : 0;
+
+    if (slackX > 1) {
+      const nextPanX = startPanX + (dDrawX / (slackX / 2)) * 100;
+      setPanX(Math.round(Math.max(-100, Math.min(100, nextPanX))));
+    }
+    if (slackY > 1) {
+      const nextPanY = startPanY + (dDrawY / (slackY / 2)) * 100;
+      setPanY(Math.round(Math.max(-100, Math.min(100, nextPanY))));
+    }
+  };
+
+  const handlePointerUp = (e) => {
+    if (dragRef.current) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+      dragRef.current = null;
+    }
+  };
+
   useEffect(() => {
     if (!sourceImg) return;
 
@@ -225,17 +560,19 @@ export default function PassportSheetTool() {
       try {
         const single = buildSingleCanvas(
           sourceImg,
-          preset,
+          activeType,
           zoom,
           panX,
           panY,
-          brightness
+          brightness,
+          borderStyle,
+          stampLines
         );
-        const sheet = buildSheetCanvas(single, preset, layout, showCutBorder);
+        const sheet = buildSheetCanvas(single, activeType, paper, layout, borderStyle, alignMode);
 
         const [singleBlob, sheetBlob] = await Promise.all([
-          canvasToBlob(single, "image/jpeg", 0.92),
-          canvasToBlob(sheet, "image/jpeg", 0.88),
+          canvasToBlob(single, "image/jpeg", 0.9),
+          canvasToBlob(sheet, "image/jpeg", 0.8),
         ]);
 
         if (cancelled) return;
@@ -253,13 +590,13 @@ export default function PassportSheetTool() {
       } catch {
         if (!cancelled) setError("Preview failed.");
       }
-    }, 120);
+    }, 90);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [sourceImg, preset, layout, zoom, panX, panY, brightness, showCutBorder]);
+  }, [sourceImg, activeType, paper, layout, zoom, panX, panY, brightness, borderStyle, alignMode, stampLines]);
 
   useEffect(() => {
     return () => {
@@ -272,338 +609,512 @@ export default function PassportSheetTool() {
     if (!sourceImg) return;
     const single = buildSingleCanvas(
       sourceImg,
-      preset,
+      activeType,
       zoom,
       panX,
       panY,
-      brightness
+      brightness,
+      borderStyle,
+      stampLines
     );
     const blob = await canvasToBlob(single, "image/jpeg", 0.97);
-    downloadBlob(blob, `${preset.id}-single-300dpi.jpg`);
+    downloadBlob(blob, `${activeType.id}-single-300dpi.jpg`);
   };
 
   const handleDownloadSheet = async () => {
     if (!sourceImg) return;
     const single = buildSingleCanvas(
       sourceImg,
-      preset,
+      activeType,
       zoom,
       panX,
       panY,
-      brightness
+      brightness,
+      borderStyle,
+      stampLines
     );
-    const sheet = buildSheetCanvas(single, preset, layout, showCutBorder);
+    const sheet = buildSheetCanvas(single, activeType, paper, layout, borderStyle, alignMode);
     const blob = await canvasToBlob(sheet, "image/jpeg", 0.97);
-    downloadBlob(
-      blob,
-      `${preset.id}-${layout.count}up-${layout.sheetLabel.replace(/\s+/g, "")}.jpg`
-    );
+    downloadBlob(blob, `${activeType.id}-${paper.id}-portrait-${layout.count}copies.jpg`);
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* LEFT: Single Crop + Sheet Preview */}
-      <div className="lg:col-span-6 space-y-4">
-        <div className="bg-white rounded-3xl border border-[#E7E2D8] shadow-[0_8px_30px_rgba(25,24,21,0.045)] p-5 sm:p-6 min-h-[380px] flex flex-col items-center justify-center">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleFileChange}
-            className="hidden"
-          />
+    <div className="space-y-4">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileChange}
+        className="hidden"
+      />
 
-          {!sourceImg ? (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full min-h-[320px] rounded-2xl border-2 border-dashed border-[#DFD8CB] hover:border-[#B88A44] bg-[#FAF9F6] hover:bg-[#F5F1E8] transition-all flex flex-col items-center justify-center p-7 text-center cursor-pointer"
+      {/* Compact Upload Strip */}
+      {!sourceImg ? (
+        <motion.button
+          type="button"
+          whileHover={{ y: -1 }}
+          whileTap={{ scale: 0.988 }}
+          onClick={() => fileInputRef.current?.click()}
+          className="group w-full rounded-2xl border-2 border-dashed border-[#DFD8CB] hover:border-[#191815]/45 bg-white/95 backdrop-blur-sm px-4 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer shadow-[0_6px_22px_rgba(25,24,21,0.03)]"
+        >
+          <div className="flex items-center gap-3 min-w-0 text-left">
+            <div className="w-9 h-9 rounded-xl bg-[#F3F0E9] group-hover:bg-[#191815] flex items-center justify-center transition-colors shrink-0">
+              <Upload className="w-4 h-4 text-[#191815] group-hover:text-white transition-colors" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-semibold text-[#191815] truncate">
+                Upload portrait photo
+              </p>
+              <p className="text-[10px] text-[#7D776C] truncate">
+                Starts at 1.0× · Default 4 × 6 in portrait
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 px-3.5 py-1.5 rounded-xl bg-[#191815] text-white text-xs font-semibold">
+            Choose
+          </span>
+        </motion.button>
+      ) : (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full rounded-2xl bg-white/95 border border-[#E5E0D5] px-4 py-2.5 flex items-center justify-between gap-3 shadow-[0_4px_16px_rgba(25,24,21,0.03)]"
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#191815] truncate">{sourceFile?.name}</p>
+            <p className="text-[10px] text-[#7D776C]">
+              {activeType.subLabel} · {faceStatus || "1.0×"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="shrink-0 px-3 py-1.5 rounded-xl bg-[#FAF9F6] border border-[#E2DDD2] text-xs font-medium text-[#4C4840] hover:text-[#191815] inline-flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            <RotateCcw className="w-3 h-3" /> Change
+          </button>
+        </motion.div>
+      )}
+
+      {error && (
+        <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-2xl px-4 py-2.5">
+          {error}
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LIVE PREVIEW */}
+        <AnimatePresence>
+          {sourceImg && (
+            <motion.div
+              key="passport-preview"
+              initial={{ opacity: 0, y: 12, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+              className="lg:col-span-6 space-y-3 order-1"
             >
-              <div className="w-13 h-13 rounded-2xl bg-[#F2E9D8] border border-[#E4D4B4] flex items-center justify-center mb-4">
-                <Upload className="w-5 h-5 text-[#9A6F2E]" />
+              <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-[#E5E0D5] p-4 sm:p-5 space-y-4 shadow-[0_12px_36px_rgba(25,24,21,0.05)]">
+                {/* Single Drag-to-Crop */}
+                <div className="bg-[#F3F0E9] rounded-2xl p-3.5 flex flex-col items-center gap-2.5">
+                  <div className="w-full flex items-center justify-between text-[11px]">
+                    <span className="text-[#7D776C] inline-flex items-center gap-1">
+                      <Move className="w-3 h-3" /> Drag to adjust
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => runAutoFace(sourceImg, activeType, stampLines.length)}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-[#E2DDD2] text-[#191815] text-[10px] font-medium inline-flex items-center gap-1 cursor-pointer hover:border-[#191815]/30 transition-colors"
+                      >
+                        <ScanFace className="w-3 h-3" /> Auto Face
+                      </motion.button>
+                      <button
+                        type="button"
+                        onClick={() => setShowFaceGuide((v) => !v)}
+                        className="text-[10px] font-medium text-[#5C574D] hover:text-[#191815] cursor-pointer"
+                      >
+                        {showFaceGuide ? "Hide Guide" : "Show Guide"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    ref={cropBoxRef}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    style={{ aspectRatio: `${activeType.w} / ${activeType.h}` }}
+                    className="relative w-36 sm:w-40 rounded-md overflow-hidden bg-white shadow-sm cursor-grab active:cursor-grabbing touch-none select-none"
+                  >
+                    {singlePreviewUrl && (
+                      <img
+                        src={singlePreviewUrl}
+                        alt="Passport crop preview"
+                        draggable={false}
+                        className="w-full h-full object-cover pointer-events-none"
+                      />
+                    )}
+                    {showFaceGuide && (
+                      <div
+                        aria-hidden="true"
+                        style={{ bottom: `${stripHeightRatio * 100}%` }}
+                        className="pointer-events-none absolute top-0 inset-x-0 flex items-center justify-center"
+                      >
+                        <div className="w-[62%] h-[62%] -mt-2 rounded-full border-2 border-dashed border-[#B88A44] shadow-[0_0_0_999px_rgba(25,24,21,0.12)]" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="w-full max-w-[240px] flex items-center gap-2 text-[11px] text-[#4C4840]">
+                    <ZoomIn className="w-3.5 h-3.5 shrink-0" />
+                    <input
+                      type="range"
+                      min={1}
+                      max={4}
+                      step={0.05}
+                      value={zoom}
+                      onChange={(e) => setZoom(Number(e.target.value))}
+                      className="w-full accent-[#191815]"
+                    />
+                    <span className="font-semibold w-9 text-right">{zoom.toFixed(1)}×</span>
+                    {zoom > 1.01 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setZoom(1);
+                          setPanX(0);
+                          setPanY(25);
+                          setFaceStatus("1.0× default");
+                        }}
+                        className="text-[10px] text-[#7D776C] hover:text-[#191815] underline shrink-0 cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Live Portrait Sheet Preview */}
+                <div className="bg-[#F3F0E9] rounded-2xl p-3.5 space-y-2">
+                  <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#7D776C] font-medium">
+                    <span className="inline-flex items-center gap-1">
+                      <Grid className="w-3 h-3" /> {paper.label} Portrait · {layout.count} Copies
+                    </span>
+                    <span className="text-[#9A9488] tabular-nums">
+                      {paper.w}×{paper.h} px
+                    </span>
+                  </div>
+
+                  {sheetPreviewUrl && (
+                    <motion.div
+                      key={`${paper.id}-${layout.id}-${hasStamp ? "named" : "plain"}`}
+                      initial={{ opacity: 0.7, scale: 0.985 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ duration: 0.2 }}
+                      className="w-full flex justify-center"
+                    >
+                      <img
+                        src={sheetPreviewUrl}
+                        alt="Print sheet preview"
+                        className="max-h-[300px] rounded-md border border-[#D4CEC2] shadow-sm bg-white object-contain"
+                      />
+                    </motion.div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.975 }}
+                    onClick={handleDownloadSingle}
+                    className="py-3 px-4 rounded-2xl bg-[#FAF9F6] border border-[#DDD6C8] text-[#191815] text-xs font-semibold flex items-center justify-center gap-2 hover:bg-[#F3F0E9] transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Single JPG</span>
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.975 }}
+                    onClick={handleDownloadSheet}
+                    className="py-3 px-4 rounded-2xl bg-[#191815] hover:bg-[#2C2A25] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-[0_8px_20px_rgba(25,24,21,0.16)]"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{paper.label} ({layout.count} Copies)</span>
+                  </motion.button>
+                </div>
               </div>
-              <p className="font-serif text-xl text-[#191815] mb-1">
-                Upload Portrait Photo
-              </p>
-              <p className="text-xs text-[#7D776C] max-w-xs mb-6">
-                300 DPI print-ready sheet.
-              </p>
-              <span className="px-6 py-2.5 rounded-full bg-[#191815] text-white text-xs font-semibold tracking-wide">
-                Choose Photo
-              </span>
-            </button>
-          ) : (
-            <div className="w-full space-y-5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[#6B665C] truncate max-w-[75%]">
-                  {sourceFile?.name}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="text-[#6B665C] hover:text-[#191815] inline-flex items-center gap-1 font-medium cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" /> Change
-                </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* CONTROLS CARD */}
+        <div className={`${sourceImg ? "lg:col-span-6 order-2" : "lg:col-span-12"}`}>
+          <div className="bg-white/95 backdrop-blur-sm border border-[#E5E0D5] rounded-3xl p-5 space-y-5 shadow-[0_10px_32px_rgba(25,24,21,0.035)]">
+            {/* Paper Size + Copies (with spring layoutId pills) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="block text-[11px] font-semibold text-[#5C574D]">
+                  Paper (Portrait)
+                </label>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#F3F0E9] border border-[#E7E2D8]">
+                  {PAPER_SIZES.map((p) => {
+                    const active = paperId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSelectPaper(p)}
+                        className={`relative py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-medium cursor-pointer transition-colors ${
+                          active ? "text-white" : "text-[#5C574D] hover:text-[#191815]"
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="passportPaperPill"
+                            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                            className="absolute inset-0 rounded-xl bg-[#191815] shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10">{p.label.replace(" Paper", "")}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* Single Crop Preview */}
-              <div className="flex flex-col items-center gap-3 bg-[#F3F0E9] border border-[#E7E2D8] rounded-2xl p-4">
-                <div className="w-full flex items-center justify-between text-[10px] uppercase tracking-wider text-[#7D776C] font-medium">
-                  <span>Single · {preset.sub}</span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[11px] font-semibold text-[#5C574D]">
+                    Copies on Sheet
+                  </label>
+                  {hasStamp && (
+                    <span className="text-[10px] text-[#8A8478]">Max 8 with name</span>
+                  )}
+                </div>
+
+                <div className={`grid gap-1 p-1 rounded-2xl bg-[#F3F0E9] border border-[#E7E2D8] ${availableLayouts.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                  {availableLayouts.map((item) => {
+                    const active = layout.id === item.id;
+                    const disabled = hasStamp && item.count > 8;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => {
+                          if (!disabled) {
+                            setLayoutId(item.id);
+                            setAutoSwitchMsg("");
+                          }
+                        }}
+                        title={disabled ? "Clear name to print more than 8 copies" : ""}
+                        className={`relative py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-medium transition-colors ${
+                          disabled
+                            ? "text-[#B5AFA4] line-through cursor-not-allowed opacity-60"
+                            : active
+                            ? "text-white cursor-pointer"
+                            : "text-[#5C574D] hover:text-[#191815] cursor-pointer"
+                        }`}
+                      >
+                        {active && !disabled && (
+                          <motion.span
+                            layoutId="passportCopiesPill"
+                            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                            className="absolute inset-0 rounded-xl bg-[#191815] shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10">{item.count} Copies</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Flat Photo Type Chips */}
+            <div className="space-y-2">
+              <label className="block text-[11px] font-semibold text-[#5C574D]">
+                Photo Type
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {PHOTO_TYPES.map((item) => (
+                  <motion.button
+                    key={item.id}
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => handleSelectType(item)}
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
+                      photoTypeId === item.id
+                        ? "bg-[#191815] border-[#191815] text-white shadow-xs"
+                        : "bg-[#FAF9F6] border-[#E5E0D5] text-[#4C4840] hover:border-[#191815]/35"
+                    }`}
+                  >
+                    {item.label}
+                  </motion.button>
+                ))}
+              </div>
+            </div>
+
+            {/* Direct Optional Name & Date (Auto caps 12 -> 8) */}
+            <div className="space-y-2 pt-3 border-t border-[#EEEAE2]">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-semibold text-[#5C574D]">
+                  Name &amp; Date on Every Photo <span className="font-normal text-[#9A9488]">(Optional)</span>
+                </label>
+                {hasStamp && (
                   <button
                     type="button"
-                    onClick={() => setShowFaceGuide((v) => !v)}
-                    className="text-[#9A6F2E] hover:underline cursor-pointer"
+                    onClick={() => {
+                      setStampName("");
+                      setAutoSwitchMsg("");
+                    }}
+                    className="text-[11px] text-[#7D776C] hover:text-[#191815] inline-flex items-center gap-0.5 cursor-pointer"
                   >
-                    {showFaceGuide ? "Hide Guide" : "Show Guide"}
+                    <X className="w-3 h-3" /> Clear
                   </button>
-                </div>
-
-                <div
-                  style={{ aspectRatio: `${preset.w} / ${preset.h}` }}
-                  className="relative w-40 sm:w-44 rounded-lg overflow-hidden bg-white shadow-[0_10px_24px_rgba(25,24,21,0.1)] border border-[#E2DDD2]"
-                >
-                  {singlePreviewUrl && (
-                    <img
-                      src={singlePreviewUrl}
-                      alt="Passport crop"
-                      className="w-full h-full object-cover"
-                    />
-                  )}
-                  {showFaceGuide && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 flex items-center justify-center"
-                    >
-                      <div className="w-[62%] h-[58%] -mt-3 rounded-full border-2 border-dashed border-[#B88A44]/90 shadow-[0_0_0_999px_rgba(25,24,21,0.16)]" />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Print Sheet Preview */}
-              <div className="bg-[#F3F0E9] border border-[#E7E2D8] rounded-2xl p-4 space-y-2.5">
-                <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#7D776C] font-medium">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Grid className="w-3 h-3 text-[#B88A44]" />
-                    {layout.sheetLabel} · {layout.count} Copies
-                  </span>
-                  <span className="text-[#9A6F2E]">
-                    {layout.sheetW}×{layout.sheetH} px
-                  </span>
-                </div>
-
-                {sheetPreviewUrl && (
-                  <div className="w-full flex justify-center">
-                    <img
-                      src={sheetPreviewUrl}
-                      alt="Print sheet preview"
-                      className="max-h-[240px] rounded-md border border-[#E2DDD2] shadow-[0_10px_24px_rgba(25,24,21,0.08)] bg-white object-contain"
-                    />
-                  </div>
                 )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleDownloadSingle}
-                  className="py-3 px-4 rounded-2xl bg-[#FAF9F6] border border-[#DDD6C8] text-[#191815] text-xs font-semibold flex items-center justify-center gap-2 hover:bg-[#F3F0E9] transition-all cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#B88A44]" />
-                  <span>Single HD JPG</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadSheet}
-                  className="py-3 px-4 rounded-2xl bg-[#191815] hover:bg-[#2C2A25] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{layout.count}-Copy Sheet</span>
-                </button>
+                <input
+                  type="text"
+                  value={stampName}
+                  onChange={handleNameChange}
+                  placeholder="Type name to add strip"
+                  className="w-full bg-[#FAF9F6] border border-[#DDD6C8] focus:border-[#191815] rounded-xl px-3.5 py-2.5 text-xs text-[#191815] uppercase outline-none placeholder:normal-case placeholder:text-[#A9A294] transition-colors"
+                />
+                <input
+                  type="text"
+                  value={stampDate}
+                  onChange={(e) => setStampDate(e.target.value)}
+                  placeholder="DD-MM-YYYY"
+                  className={`w-full bg-[#FAF9F6] border border-[#DDD6C8] focus:border-[#191815] rounded-xl px-3.5 py-2.5 text-xs outline-none transition-colors ${
+                    hasStamp ? "text-[#191815]" : "text-[#9A9488]"
+                  }`}
+                />
               </div>
-            </div>
-          )}
-        </div>
 
-        {error && (
-          <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-2xl px-4 py-3">
-            {error}
-          </p>
-        )}
-      </div>
-
-      {/* RIGHT: Controls */}
-      <div className="lg:col-span-6 space-y-5">
-        <section className="bg-white border border-[#E7E2D8] rounded-3xl p-5 shadow-[0_6px_24px_rgba(25,24,21,0.03)] space-y-3.5">
-          <label className="block text-[11px] uppercase tracking-[0.18em] text-[#7D776C] font-semibold">
-            1. Standard Size
-          </label>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            {PASSPORT_PRESETS.map((item) => {
-              const active = presetId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelectPreset(item)}
-                  className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
-                    active
-                      ? "border-[#B88A44] bg-[#F7EFE0] text-[#191815]"
-                      : "border-[#E7E2D8] bg-[#FAF9F6] text-[#4C4840] hover:border-[#C9B99B]"
-                  }`}
-                >
-                  <p className="text-xs font-semibold">{item.label}</p>
-                  <p className="text-[10px] text-[#7D776C] mt-0.5">{item.sub}</p>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="bg-white border border-[#E7E2D8] rounded-3xl p-5 shadow-[0_6px_24px_rgba(25,24,21,0.03)] space-y-3.5">
-          <label className="block text-[11px] uppercase tracking-[0.18em] text-[#7D776C] font-semibold">
-            2. Sheet Layout
-          </label>
-          <div className="grid grid-cols-3 gap-2.5">
-            {preset.layouts.map((item) => {
-              const active = layout.id === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setLayoutId(item.id)}
-                  className={`p-3 rounded-2xl border text-center transition-all cursor-pointer ${
-                    active
-                      ? "bg-[#191815] border-[#191815] text-white"
-                      : "border-[#E7E2D8] bg-[#FAF9F6] text-[#4C4840] hover:border-[#C9B99B]"
-                  }`}
-                >
-                  <p className="text-sm font-bold">{item.count}</p>
-                  <p
-                    className={`text-[10px] mt-0.5 ${
-                      active ? "text-white/75" : "text-[#7D776C]"
-                    }`}
+              <AnimatePresence mode="wait">
+                {autoSwitchMsg ? (
+                  <motion.p
+                    key="switch-note"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    className="text-[11px] font-medium text-[#7C561E] bg-[#F7EFE0] border border-[#E6D6B7] rounded-xl px-3 py-1.5 inline-flex items-center gap-1.5"
                   >
-                    {item.sheetLabel}
-                  </p>
-                </button>
-              );
-            })}
+                    <Info className="w-3.5 h-3.5 shrink-0" />
+                    <span>{autoSwitchMsg}</span>
+                  </motion.p>
+                ) : (
+                  <motion.p
+                    key="default-note"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="text-[10px] text-[#9A9488]"
+                  >
+                    {hasStamp
+                      ? `Shown on all ${layout.count} copies (max 8 with name).`
+                      : "Leave name blank for plain photos (up to 12 copies)."}
+                  </motion.p>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Collapsible Adjustments */}
+            <div className="pt-2 border-t border-[#EEEAE2]">
+              <button
+                type="button"
+                onClick={() => setShowMore((v) => !v)}
+                className="w-full flex items-center justify-between text-[11px] font-medium text-[#6B665C] hover:text-[#191815] cursor-pointer py-1"
+              >
+                <span>More adjustments (Border, Light &amp; Position)</span>
+                {showMore ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+
+              <AnimatePresence initial={false}>
+                {showMore && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="pt-3 space-y-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex gap-1.5">
+                          {[
+                            { id: "dark", label: "Dark Border" },
+                            { id: "light", label: "Light" },
+                            { id: "none", label: "None" },
+                          ].map((b) => (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => setBorderStyle(b.id)}
+                              className={`px-3 py-1.5 rounded-xl border text-xs cursor-pointer ${
+                                borderStyle === b.id
+                                  ? "bg-[#191815] border-[#191815] text-white"
+                                  : "bg-[#FAF9F6] border-[#E5E0D5] text-[#6B665C]"
+                              }`}
+                            >
+                              {b.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="inline-flex p-1 rounded-xl bg-[#F3F0E9]">
+                          <button
+                            type="button"
+                            onClick={() => setAlignMode("top")}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
+                              alignMode === "top" ? "bg-white text-[#191815] shadow-xs" : "text-[#6B665C]"
+                            }`}
+                          >
+                            Top
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAlignMode("center")}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
+                              alignMode === "center" ? "bg-white text-[#191815] shadow-xs" : "text-[#6B665C]"
+                            }`}
+                          >
+                            Center
+                          </button>
+                        </div>
+                      </div>
+
+                      <label className="block space-y-1 text-xs">
+                        <span className="flex items-center justify-between text-[#4C4840]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Sun className="w-3.5 h-3.5" /> Brightness
+                          </span>
+                          <span className="font-semibold">{brightness}%</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={80}
+                          max={130}
+                          step={1}
+                          value={brightness}
+                          onChange={(e) => setBrightness(Number(e.target.value))}
+                          className="w-full accent-[#191815]"
+                        />
+                      </label>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
-        </section>
-
-        <section className="bg-white border border-[#E7E2D8] rounded-3xl p-5 shadow-[0_6px_24px_rgba(25,24,21,0.03)] space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] uppercase tracking-[0.18em] text-[#7D776C] font-semibold">
-              3. Crop &amp; Light
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setZoom(1.1);
-                setPanX(0);
-                setPanY(35);
-                setBrightness(100);
-              }}
-              className="text-[11px] font-medium text-[#9A6F2E] hover:underline cursor-pointer"
-            >
-              Reset
-            </button>
-          </div>
-
-          <div className="space-y-3.5 text-xs">
-            <label className="block space-y-1.5">
-              <span className="flex items-center justify-between text-[#4C4840]">
-                <span className="inline-flex items-center gap-1.5">
-                  <ZoomIn className="w-3.5 h-3.5 text-[#B88A44]" /> Zoom
-                </span>
-                <span className="font-medium">{zoom.toFixed(2)}×</span>
-              </span>
-              <input
-                type="range"
-                min={1}
-                max={2.4}
-                step={0.05}
-                value={zoom}
-                onChange={(e) => setZoom(Number(e.target.value))}
-                className="w-full accent-[#191815]"
-              />
-            </label>
-
-            <label className="block space-y-1.5">
-              <span className="flex items-center justify-between text-[#4C4840]">
-                <span className="inline-flex items-center gap-1.5">
-                  <MoveVertical className="w-3.5 h-3.5 text-[#B88A44]" /> Up /
-                  Down
-                </span>
-                <span className="font-medium">{panY}%</span>
-              </span>
-              <input
-                type="range"
-                min={-100}
-                max={100}
-                step={1}
-                value={panY}
-                onChange={(e) => setPanY(Number(e.target.value))}
-                className="w-full accent-[#191815]"
-              />
-            </label>
-
-            <label className="block space-y-1.5">
-              <span className="flex items-center justify-between text-[#4C4840]">
-                <span className="inline-flex items-center gap-1.5">
-                  <MoveHorizontal className="w-3.5 h-3.5 text-[#B88A44]" /> Left
-                  / Right
-                </span>
-                <span className="font-medium">{panX}%</span>
-              </span>
-              <input
-                type="range"
-                min={-100}
-                max={100}
-                step={1}
-                value={panX}
-                onChange={(e) => setPanX(Number(e.target.value))}
-                className="w-full accent-[#191815]"
-              />
-            </label>
-
-            <label className="block space-y-1.5">
-              <span className="flex items-center justify-between text-[#4C4840]">
-                <span className="inline-flex items-center gap-1.5">
-                  <Sun className="w-3.5 h-3.5 text-[#B88A44]" /> Brightness
-                </span>
-                <span className="font-medium">{brightness}%</span>
-              </span>
-              <input
-                type="range"
-                min={80}
-                max={130}
-                step={1}
-                value={brightness}
-                onChange={(e) => setBrightness(Number(e.target.value))}
-                className="w-full accent-[#191815]"
-              />
-            </label>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowCutBorder((v) => !v)}
-            className={`w-full py-2.5 px-4 rounded-xl border text-xs font-medium flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              showCutBorder
-                ? "border-[#B88A44] bg-[#F7EFE0] text-[#7C561E]"
-                : "border-[#E7E2D8] bg-[#FAF9F6] text-[#6B665C] hover:text-[#191815]"
-            }`}
-          >
-            {showCutBorder && <Check className="w-3.5 h-3.5" />}
-            <span>Cut Border</span>
-          </button>
-        </section>
+        </div>
       </div>
     </div>
   );

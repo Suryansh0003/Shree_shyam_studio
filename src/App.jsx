@@ -12,7 +12,6 @@ import WelcomePage from "./pages/WelcomePage";
 import CategoriesPage from "./pages/CategoriesPage";
 import OrderBuilderPage from "./pages/OrderBuilderPage";
 import ToolsPage from "./pages/ToolsPage";
-import AmbientBackground from "./components/AmbientBackground";
 import StudioOrdersModal from "./components/StudioOrdersModal";
 
 export default function App() {
@@ -23,6 +22,7 @@ export default function App() {
   const [showTools, setShowTools] = useState(
     () => typeof window !== "undefined" && window.location.hash === "#tools"
   );
+  const [initialToolTab, setInitialToolTab] = useState("exam");
   const [ordersModalOpen, setOrdersModalOpen] = useState(false);
   const [isDeskUnlocked, setIsDeskUnlocked] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -38,13 +38,11 @@ export default function App() {
     ? "categories"
     : "builder";
 
-  // Always start at the top when switching between pages/steps
   useEffect(() => {
     if (typeof window === "undefined") return;
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [currentStep, selectedCategory?.id, preselectedDesign?.id]);
 
-  // Close 3-dots menu when clicking outside
   useEffect(() => {
     const handleOutsideClick = (event) => {
       if (menuRef.current && !menuRef.current.contains(event.target)) {
@@ -59,13 +57,11 @@ export default function App() {
     };
   }, []);
 
-  // Push a browser history entry whenever step changes
   const pushNavState = useCallback((nextState) => {
     if (typeof window === "undefined") return;
     window.history.pushState(nextState, "", window.location.href);
   }, []);
 
-  // Ensure initial history state exists
   useEffect(() => {
     if (typeof window === "undefined") return;
     const isInitialTools = window.location.hash === "#tools";
@@ -80,6 +76,7 @@ export default function App() {
           order: null,
           showTools: isInitialTools,
           openedTools: false,
+          toolTab: "exam",
         },
         "",
         window.location.href
@@ -102,6 +99,7 @@ export default function App() {
       setPreselectedDesign(state.design || null);
       setSubmittedOrder(state.order || null);
       setShowTools(Boolean(state.showTools));
+      if (state.toolTab) setInitialToolTab(state.toolTab);
     };
 
     window.addEventListener("popstate", handlePopState);
@@ -187,7 +185,9 @@ export default function App() {
     });
   };
 
-  const handleOpenTools = () => {
+  const handleOpenTools = (tabId = "exam") => {
+    const safeTab = typeof tabId === "string" ? tabId : "exam";
+    setInitialToolTab(safeTab);
     if (showTools) return;
     setShowTools(true);
     pushNavState({
@@ -198,6 +198,7 @@ export default function App() {
       order: submittedOrder,
       showTools: true,
       openedTools: true,
+      toolTab: safeTab,
     });
   };
 
@@ -232,11 +233,14 @@ export default function App() {
     }
   };
 
-  return (
-    <div className="relative min-h-screen bg-[#0A0A0D] text-white">
-      {/* Minimal Studio Glow ONLY on Homepage */}
-      {currentStep === "welcome" && <AmbientBackground />}
+  const isLightPage = currentStep === "tools" || currentStep === "welcome";
 
+  return (
+    <div
+      className={`relative min-h-screen ${
+        isLightPage ? "bg-[#F7F5F0] text-[#191815]" : "bg-[#0A0A0D] text-white"
+      }`}
+    >
       {/* Subtle 3-Dots Studio Menu at Top-Right */}
       <div ref={menuRef} className="fixed top-3.5 right-3.5 z-40">
         <button
@@ -244,17 +248,17 @@ export default function App() {
           onClick={() => setMenuOpen((prev) => !prev)}
           aria-label="More options"
           aria-expanded={menuOpen}
-         className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer backdrop-blur-md ${
-  currentStep === "tools"
-    ? "bg-white/90 hover:bg-white border-[#E2DDD2] text-[#4C4840] hover:text-[#191815]"
-    : "bg-white/[0.05] hover:bg-white/[0.12] border-white/[0.1] text-white/60 hover:text-white"
-}`}
+          className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer backdrop-blur-md ${
+            isLightPage
+              ? "bg-white/90 hover:bg-white border-[#E2DDD2] text-[#4C4840] hover:text-[#191815]"
+              : "bg-white/[0.05] hover:bg-white/[0.12] border-white/[0.1] text-white/60 hover:text-white"
+          }`}
         >
           <MoreVertical className="w-4 h-4" />
         </button>
 
         {menuOpen && (
-          <div className="mt-2 w-48 rounded-2xl bg-[#16161D] border border-white/[0.14] shadow-2xl p-1.5 text-right">
+          <div className="mt-2 w-48 rounded-2xl bg-[#16161D] border border-white/[0.14] shadow-2xl p-1.5 text-right text-white">
             <button
               type="button"
               onClick={() => {
@@ -262,7 +266,7 @@ export default function App() {
                 if (showTools) {
                   handleCloseTools();
                 } else {
-                  handleOpenTools();
+                  handleOpenTools("exam");
                 }
               }}
               className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-white/85 hover:bg-white/[0.08] hover:text-[#E5C282] transition-colors cursor-pointer"
@@ -291,7 +295,11 @@ export default function App() {
       <div className="relative z-10">
         <AnimatePresence mode="wait">
           {currentStep === "tools" ? (
-            <ToolsPage key="tools" onBack={handleCloseTools} />
+            <ToolsPage
+              key="tools"
+              initialTab={initialToolTab}
+              onBack={handleCloseTools}
+            />
           ) : currentStep === "welcome" ? (
             <WelcomePage
               key="welcome"
@@ -304,7 +312,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
-              className="min-h-screen flex items-center justify-center px-5 py-12 bg-[#0A0A0D]"
+              className="min-h-screen flex items-center justify-center px-5 py-12 bg-[#0A0A0D] text-white"
             >
               <div className="w-full max-w-md bg-[#141419] rounded-3xl border border-white/[0.12] p-7 sm:p-9 shadow-2xl text-center">
                 <div className="w-14 h-14 rounded-full bg-[#E5C282]/15 border border-[#E5C282]/30 text-[#E5C282] flex items-center justify-center mx-auto mb-5">
@@ -328,7 +336,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Token Card */}
                 <div className="rounded-2xl bg-[#0C0C10] border border-[#E5C282]/30 py-4 px-5 mb-6">
                   <p className="text-[10px] uppercase tracking-[0.22em] text-white/45">
                     Your Order Token
@@ -338,7 +345,6 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Order Summary */}
                 <div className="text-left text-xs space-y-2.5 border-t border-b border-white/[0.08] py-4 mb-6">
                   <div className="flex justify-between">
                     <span className="text-white/50">Category</span>
@@ -408,7 +414,7 @@ export default function App() {
               customer={customer}
               onSelectCategory={handleSelectCategory}
               onSelectDesignDirect={handleSelectDesignDirect}
-              onOpenTools={handleOpenTools}
+              onOpenTools={() => handleOpenTools("exam")}
             />
           ) : (
             <OrderBuilderPage
@@ -422,7 +428,6 @@ export default function App() {
         </AnimatePresence>
       </div>
 
-      {/* Studio Admin Orders Modal */}
       <StudioOrdersModal
         open={ordersModalOpen}
         onClose={() => setOrdersModalOpen(false)}
