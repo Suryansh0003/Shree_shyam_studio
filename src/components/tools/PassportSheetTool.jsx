@@ -665,7 +665,9 @@ export default function PassportSheetTool() {
       blob,
       filename: `${activeType.id}-${paper.id}-portrait-${layout.count}copies.jpg`,
       phoneDigits: STUDIO_WHATSAPP,
-      message: `Hi Shree Shyam Photo Studio, I made a ${paper.short} (${layout.count} Copies) Passport Sheet and want to get it printed.`,
+      message: "",
+      preferDirectNumber: false,
+      
     });
   };
 

@@ -84,24 +84,32 @@ export function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1200);
 }
 
-export function buildWhatsAppUrl(phoneDigits, message) {
+export function buildWhatsAppUrl(phoneDigits, message = "") {
   let digits = String(phoneDigits || "").replace(/\D/g, "");
   if (digits.length === 10) digits = `91${digits}`;
-  const encoded = encodeURIComponent(message || "");
-  if (digits) return `https://wa.me/${digits}?text=${encoded}`;
-  return `https://wa.me/?text=${encoded}`;
+  const trimmed = String(message || "").trim();
+  if (!digits) {
+    return trimmed
+      ? `https://wa.me/?text=${encodeURIComponent(trimmed)}`
+      : "https://wa.me/";
+  }
+  return trimmed
+    ? `https://wa.me/${digits}?text=${encodeURIComponent(trimmed)}`
+    : `https://wa.me/${digits}`;
 }
 
 export async function shareOrOpenWhatsApp({
   blob,
   filename,
   phoneDigits,
-  message,
+  message = "",
+  preferDirectNumber = false,
 }) {
   const url = buildWhatsAppUrl(phoneDigits, message);
 
-  // 1. Mobile native share (direct photo/PDF attach)
+  // 1. Mobile native share (file-only, no extra text/quote)
   if (
+    !preferDirectNumber &&
     blob &&
     filename &&
     typeof navigator !== "undefined" &&
@@ -110,14 +118,10 @@ export async function shareOrOpenWhatsApp({
   ) {
     try {
       const file = new File([blob], filename, {
-        type: blob.type || "image/jpeg",
+        type: blob.type || "application/octet-stream",
       });
       if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: filename,
-          text: message,
-        });
+        await navigator.share({ files: [file] });
         return { method: "native-share" };
       }
     } catch (err) {

@@ -479,7 +479,8 @@ export default function ExamResizerTool() {
       blob: result.blob,
       filename: buildExportFilename(),
       phoneDigits: STUDIO_WHATSAPP,
-      message: `Hi Shree Shyam Photo Studio, I resized my ${isPhoto ? "photo" : "signature"} (${result.width}×${result.height} px) and need help/print.`,
+      message: "",
+      preferDirectNumber: false,
     });
   };
 

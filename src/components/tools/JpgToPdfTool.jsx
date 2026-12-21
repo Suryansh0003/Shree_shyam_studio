@@ -115,12 +115,13 @@ export default function JpgToPdfTool() {
   const handleWhatsApp = async () => {
     const res = pdfResult || (await generatePdf());
     const filename = `shree-shyam-merged-${items.length}pages.pdf`;
-    const msg = `Hi Shree Shyam Photo Studio, I merged ${items.length} photo(s) into a PDF for printing/checking.`;
+    // const msg = `Hi Shree Shyam Photo Studio, I merged ${items.length} photo(s) into a PDF for printing/checking.`;
     const out = await shareOrOpenWhatsApp({
       blob: res?.blob,
       filename,
       phoneDigits: STUDIO_WHATSAPP,
-      message: msg,
+      message: "",
+      preferDirectNumber: false,
     });
     if (out.method === "wa-link") {
       setShareNote("PDF ready — attach the downloaded PDF in WhatsApp.");
