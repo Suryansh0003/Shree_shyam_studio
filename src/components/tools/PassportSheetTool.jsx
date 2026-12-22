@@ -666,7 +666,7 @@ export default function PassportSheetTool() {
       filename: `${activeType.id}-${paper.id}-portrait-${layout.count}copies.jpg`,
       phoneDigits: STUDIO_WHATSAPP,
       message: "",
-      preferDirectNumber: false,
+      preferDirectNumber: true,
       
     });
   };

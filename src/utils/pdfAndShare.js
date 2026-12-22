@@ -129,13 +129,15 @@ export async function shareOrOpenWhatsApp({
     }
   }
 
-  // 2. Desktop / Fallback: auto-download file first, then open WhatsApp
+  // 2. Auto-download file first, then open WhatsApp chat
   if (blob && filename) {
     downloadBlob(blob, filename);
   }
 
   if (typeof window !== "undefined") {
-    window.open(url, "_blank", "noopener,noreferrer");
+    setTimeout(() => {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }, 350);
   }
   return { method: "wa-link", url };
 }

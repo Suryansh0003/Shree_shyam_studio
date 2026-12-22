@@ -1,5 +1,7 @@
 import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { ReactCrop } from "react-image-crop";
+import "react-image-crop/dist/ReactCrop.css";
 import {
   Upload,
   Plus,
@@ -10,6 +12,9 @@ import {
   Coffee,
   Eye,
   Loader2,
+  Crop,
+  Check,
+  RotateCcw,
 } from "lucide-react";
 import {
   FRAME_STYLES,
@@ -25,6 +30,21 @@ import {
   saveOrderToSupabase,
 } from "../lib/studioCloud";
 
+function parseSizeRatio(sizeObj, orientation) {
+  if (orientation === "square") return 1;
+  const text = `${sizeObj?.label || ""} ${sizeObj?.id || ""}`;
+  const match = text.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i);
+  let a = 2;
+  let b = 3;
+  if (match) {
+    a = parseFloat(match[1]) || 2;
+    b = parseFloat(match[2]) || 3;
+  }
+  const small = Math.min(a, b);
+  const large = Math.max(a, b);
+  return orientation === "landscape" ? large / small : small / large;
+}
+
 export default function OrderBuilderPage({
   customer,
   category,
@@ -34,6 +54,7 @@ export default function OrderBuilderPage({
 }) {
   const isMug = category.id === "mug";
   const fileInputRef = useRef(null);
+  const cropImgRef = useRef(null);
 
   const categoryDesigns = STUDIO_DESIGNS[category.id] || [];
   const [selectedDesign, setSelectedDesign] = useState(initialDesign);
@@ -41,6 +62,11 @@ export default function OrderBuilderPage({
   const [photos, setPhotos] = useState([]);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [wallMode, setWallMode] = useState(true);
+
+  // Smooth 4-side crop state
+  const [isCropping, setIsCropping] = useState(false);
+  const [crop, setCrop] = useState({ unit: "%", x: 5, y: 5, width: 90, height: 90 });
+  const [completedCrop, setCompletedCrop] = useState(null);
 
   const [selectedFrame] = useState(FRAME_STYLES[0]);
   const [selectedSize, setSelectedSize] = useState(PRINT_SIZES[3]); // 8x12 default
@@ -59,32 +85,136 @@ export default function OrderBuilderPage({
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
 
-    const newPhotos = files.map((file) => ({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      file,
-      previewUrl: URL.createObjectURL(file),
-      name: file.name,
-    }));
+    const newPhotos = files.map((file) => {
+      const url = URL.createObjectURL(file);
+      return {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        file,
+        originalFile: file,
+        previewUrl: url,
+        originalPreviewUrl: url,
+        isCropped: false,
+        name: file.name,
+      };
+    });
 
     setPhotos((prev) => {
       const updated = [...prev, ...newPhotos];
       if (prev.length === 0) setActivePhotoIndex(0);
       return updated;
     });
+    setIsCropping(false);
     setError("");
     e.target.value = "";
   };
 
   const removePhoto = (indexToRemove) => {
+    setIsCropping(false);
     setPhotos((prev) => {
       const removed = prev[indexToRemove];
       if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+      if (
+        removed?.originalPreviewUrl &&
+        removed.originalPreviewUrl !== removed.previewUrl
+      ) {
+        URL.revokeObjectURL(removed.originalPreviewUrl);
+      }
       const updated = prev.filter((_, idx) => idx !== indexToRemove);
       if (activePhotoIndex >= updated.length) {
         setActivePhotoIndex(Math.max(0, updated.length - 1));
       }
       return updated;
     });
+  };
+
+  const startCropping = () => {
+    setCrop({ unit: "%", x: 5, y: 5, width: 90, height: 90 });
+    setCompletedCrop(null);
+    setIsCropping(true);
+  };
+
+  const handleApplyCrop = async () => {
+    const imgEl = cropImgRef.current;
+    const current = photos[activePhotoIndex];
+    if (
+      !imgEl ||
+      !current ||
+      !completedCrop ||
+      completedCrop.width < 5 ||
+      completedCrop.height < 5
+    ) {
+      setIsCropping(false);
+      return;
+    }
+
+    try {
+      const scaleX = imgEl.naturalWidth / imgEl.width;
+      const scaleY = imgEl.naturalHeight / imgEl.height;
+
+      const sx = Math.max(0, Math.round(completedCrop.x * scaleX));
+      const sy = Math.max(0, Math.round(completedCrop.y * scaleY));
+      const sw = Math.max(10, Math.round(completedCrop.width * scaleX));
+      const sh = Math.max(10, Math.round(completedCrop.height * scaleY));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = sw;
+      canvas.height = sh;
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, sw, sh);
+
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error("Crop failed."))),
+          "image/jpeg",
+          0.96
+        );
+      });
+
+      const baseName = (current.name || "photo").replace(/\.[^/.]+$/, "");
+      const croppedFile = new File([blob], `${baseName}-cropped.jpg`, {
+        type: "image/jpeg",
+      });
+      const croppedUrl = URL.createObjectURL(blob);
+
+      setPhotos((prev) =>
+        prev.map((item, idx) => {
+          if (idx !== activePhotoIndex) return item;
+          if (item.previewUrl && item.previewUrl !== item.originalPreviewUrl) {
+            URL.revokeObjectURL(item.previewUrl);
+          }
+          return {
+            ...item,
+            file: croppedFile,
+            previewUrl: croppedUrl,
+            isCropped: true,
+          };
+        })
+      );
+      setIsCropping(false);
+    } catch (err) {
+      setError(err?.message || "Could not crop image.");
+      setIsCropping(false);
+    }
+  };
+
+  const handleResetCrop = () => {
+    setPhotos((prev) =>
+      prev.map((item, idx) => {
+        if (idx !== activePhotoIndex || !item.isCropped) return item;
+        if (item.previewUrl && item.previewUrl !== item.originalPreviewUrl) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+        return {
+          ...item,
+          file: item.originalFile,
+          previewUrl: item.originalPreviewUrl,
+          isCropped: false,
+        };
+      })
+    );
+    setIsCropping(false);
   };
 
   const addChipToInstructions = (chip) => {
@@ -215,20 +345,20 @@ export default function OrderBuilderPage({
     }
   };
 
-  const aspectClass =
+  const activePhoto = photos[activePhotoIndex];
+  const previewRatio = parseSizeRatio(selectedSize, orientation);
+  const previewWidthClass =
     orientation === "landscape"
       ? wallMode
-        ? "aspect-[4/3] w-[240px] sm:w-[275px]"
-        : "aspect-[4/3] w-full max-w-[330px]"
+        ? "w-[250px] sm:w-[290px]"
+        : "w-full max-w-[340px]"
       : orientation === "square"
       ? wallMode
-        ? "aspect-square w-[195px] sm:w-[225px]"
-        : "aspect-square w-full max-w-[265px]"
+        ? "w-[205px] sm:w-[235px]"
+        : "w-full max-w-[275px]"
       : wallMode
-      ? "aspect-[3/4] w-[170px] sm:w-[195px]"
-      : "aspect-[3/4] w-full max-w-[235px]";
-
-  const activePhoto = photos[activePhotoIndex];
+      ? "w-[180px] sm:w-[210px]"
+      : "w-full max-w-[245px]";
 
   return (
     <motion.div
@@ -260,7 +390,7 @@ export default function OrderBuilderPage({
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         className="max-w-5xl mx-auto px-5 sm:px-8 pt-7 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10"
       >
-        {/* LEFT COLUMN: Upload & Realistic Studio Wall Preview */}
+        {/* LEFT COLUMN: Upload & Clean Original Size Preview + 4-Side Crop */}
         <div className="lg:col-span-6 space-y-5 lg:sticky lg:top-24 lg:self-start">
           <div className="bg-[#141419] rounded-3xl border border-white/[0.09] p-5 sm:p-7 flex flex-col items-center justify-center min-h-[390px] relative overflow-hidden">
             <input
@@ -296,10 +426,15 @@ export default function OrderBuilderPage({
               </motion.button>
             ) : (
               <div className="w-full flex flex-col items-center">
-                <div className="w-full flex items-center justify-between gap-2 mb-4">
+                {/* Preview Header + Crop & View Controls */}
+                <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-4">
                   <span className="text-[10px] uppercase tracking-[0.2em] text-white/50 font-medium">
-                    {isMug ? selectedMug.label : "Photo Preview"}
-                    {!isMug && (
+                    {isCropping
+                      ? "Drag any side or corner"
+                      : isMug
+                      ? selectedMug.label
+                      : "Photo Preview"}
+                    {!isMug && !isCropping && (
                       <span className="text-[#E5C282]">
                         {" "}
                         · {selectedSize.label}
@@ -307,74 +442,134 @@ export default function OrderBuilderPage({
                     )}
                   </span>
 
-                  {!isMug && (
-                    <button
-                      type="button"
-                      onClick={() => setWallMode((w) => !w)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.12] text-[10px] uppercase tracking-wider text-white/80 hover:border-[#E5C282]/50 transition-colors cursor-pointer"
-                    >
-                      <Eye className="w-3 h-3 text-[#E5C282]" />
-                      <span>{wallMode ? "Wall View" : "Close-Up"}</span>
-                    </button>
-                  )}
-                </div>
-
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={`${activePhoto?.id}-${selectedFrame.id}-${orientation}-${wallMode}`}
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.96 }}
-                    transition={{ duration: 0.28 }}
-                    className={`relative w-full flex flex-col items-center justify-center rounded-2xl overflow-hidden px-6 ${
-                      wallMode && !isMug
-                        ? "py-10 bg-gradient-to-b from-[#2A2622] via-[#1E1C1A] to-[#131211] border border-white/[0.08]"
-                        : "py-6 bg-[#0E0E12] border border-white/[0.06]"
-                    }`}
-                  >
-                    {wallMode && !isMug && (
+                  <div className="flex items-center gap-1.5">
+                    {isCropping ? (
                       <>
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 w-72 h-56 rounded-full blur-3xl opacity-45"
-                          style={{
-                            background:
-                              "radial-gradient(circle, rgba(246,216,158,0.65) 0%, transparent 72%)",
-                          }}
-                        />
-                        <div className="pointer-events-none absolute bottom-4 inset-x-10 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+                        <button
+                          type="button"
+                          onClick={() => setIsCropping(false)}
+                          className="px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.14] text-[10px] font-medium text-white/80 hover:text-white cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleApplyCrop}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#E5C282] text-[#111111] text-[10px] font-semibold cursor-pointer"
+                        >
+                          <Check className="w-3 h-3" /> Apply Crop
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {activePhoto?.isCropped && (
+                          <button
+                            type="button"
+                            onClick={handleResetCrop}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/[0.12] text-[10px] text-white/70 hover:text-white cursor-pointer"
+                            title="Reset to original photo"
+                          >
+                            <RotateCcw className="w-3 h-3" /> Reset
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={startCropping}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white/[0.08] border border-white/[0.14] text-[10px] uppercase tracking-wider text-white/90 hover:border-[#E5C282]/60 transition-colors cursor-pointer"
+                        >
+                          <Crop className="w-3 h-3 text-[#E5C282]" />
+                          <span>Crop</span>
+                        </button>
+
+                        {!isMug && (
+                          <button
+                            type="button"
+                            onClick={() => setWallMode((w) => !w)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.12] text-[10px] uppercase tracking-wider text-white/80 hover:border-[#E5C282]/50 transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3 text-[#E5C282]" />
+                            <span>{wallMode ? "Wall View" : "Close-Up"}</span>
+                          </button>
+                        )}
                       </>
                     )}
+                  </div>
+                </div>
 
-                    {isMug ? (
-                      <div className="flex items-center py-4">
-                        <div className="w-48 h-44 rounded-b-3xl rounded-t-md bg-white border border-white/20 shadow-[0_22px_45px_rgba(0,0,0,0.65)] p-3 flex items-center justify-center relative overflow-hidden">
+                {isCropping ? (
+                  <div className="w-full flex items-center justify-center rounded-2xl bg-[#0E0E12] border border-white/[0.08] p-4">
+                    <ReactCrop
+                      crop={crop}
+                      onChange={(_, percentCrop) => setCrop(percentCrop)}
+                      onComplete={(pixelCrop) => setCompletedCrop(pixelCrop)}
+                    >
+                      <img
+                        ref={cropImgRef}
+                        src={activePhoto.previewUrl}
+                        alt="Crop source"
+                        className="max-h-[320px] max-w-full block object-contain rounded-md"
+                      />
+                    </ReactCrop>
+                  </div>
+                ) : (
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={`${activePhoto?.id}-${selectedSize.id}-${orientation}-${wallMode}-${activePhoto?.isCropped}`}
+                      initial={{ opacity: 0, scale: 0.96 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.96 }}
+                      transition={{ duration: 0.25 }}
+                      className={`relative w-full flex flex-col items-center justify-center rounded-2xl overflow-hidden px-6 ${
+                        wallMode && !isMug
+                          ? "py-10 bg-gradient-to-b from-[#2A2622] via-[#1E1C1A] to-[#131211] border border-white/[0.08]"
+                          : "py-6 bg-[#0E0E12] border border-white/[0.06]"
+                      }`}
+                    >
+                      {wallMode && !isMug && (
+                        <>
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 w-72 h-56 rounded-full blur-3xl opacity-45"
+                            style={{
+                              background:
+                                "radial-gradient(circle, rgba(246,216,158,0.65) 0%, transparent 72%)",
+                            }}
+                          />
+                          <div className="pointer-events-none absolute bottom-4 inset-x-10 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+                        </>
+                      )}
+
+                      {isMug ? (
+                        <div className="flex items-center py-4">
+                          <div className="w-48 h-44 rounded-b-3xl rounded-t-md bg-white border border-white/20 shadow-[0_22px_45px_rgba(0,0,0,0.65)] p-3 flex items-center justify-center relative overflow-hidden">
+                            <img
+                              src={activePhoto.previewUrl}
+                              alt="Mug preview"
+                              className="w-full h-full object-cover rounded-sm"
+                            />
+                            <div className="absolute bottom-1.5 right-2 bg-black/75 backdrop-blur-xs px-2 py-0.5 rounded-full text-[9px] uppercase tracking-widest text-[#E5C282] flex items-center gap-1">
+                              <Coffee className="w-2.5 h-2.5" /> Mug Print
+                            </div>
+                          </div>
+                          <div className="w-8 h-24 border-[6px] border-l-0 border-white/90 rounded-r-full -ml-1 shadow-lg" />
+                        </div>
+                      ) : (
+                        <div
+                          style={{ aspectRatio: `${previewRatio}` }}
+                          className={`relative z-10 ${previewWidthClass} max-h-[320px] rounded-sm shadow-[0_24px_50px_rgba(0,0,0,0.75)] transition-all duration-300 overflow-hidden flex items-center justify-center bg-black`}
+                        >
                           <img
                             src={activePhoto.previewUrl}
-                            alt="Mug preview"
-                            className="w-full h-full object-cover rounded-sm"
+                            alt="Original photo preview"
+                            className="w-full h-full object-cover"
                           />
-                          <div className="absolute bottom-1.5 right-2 bg-black/75 backdrop-blur-xs px-2 py-0.5 rounded-full text-[9px] uppercase tracking-widest text-[#E5C282] flex items-center gap-1">
-                            <Coffee className="w-2.5 h-2.5" /> Mug Print
-                          </div>
                         </div>
-                        <div className="w-8 h-24 border-[6px] border-l-0 border-white/90 rounded-r-full -ml-1 shadow-lg" />
-                      </div>
-                    ) : (
-                      <div
-                        className={`relative z-10 ${aspectClass} ${selectedFrame.borderClass} shadow-[0_28px_55px_rgba(0,0,0,0.75)] transition-all duration-300 overflow-hidden flex items-center justify-center`}
-                      >
-                        <img
-                          src={activePhoto.previewUrl}
-                          alt="Frame preview"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    )}
-                  </motion.div>
-                </AnimatePresence>
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
+                )}
 
-                {!isMug && (
+                {!isMug && !isCropping && (
                   <div className="mt-5 inline-flex items-center p-1 rounded-full bg-[#0E0E12] border border-white/[0.1]">
                     {["portrait", "landscape", "square"].map((ori) => (
                       <button
@@ -414,7 +609,10 @@ export default function OrderBuilderPage({
                       <div key={photo.id} className="relative shrink-0 group">
                         <button
                           type="button"
-                          onClick={() => setActivePhotoIndex(idx)}
+                          onClick={() => {
+                            setActivePhotoIndex(idx);
+                            setIsCropping(false);
+                          }}
                           className={`w-14 h-14 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
                             idx === activePhotoIndex
                               ? "border-[#E5C282] scale-105"
